@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Check&amp;Ship Progress</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --card: #ffffff; --text: #1d1d1b; --muted: #6b6b66;
+    --line: #e3e3de; --accent: #2f6fde; --accent-soft: #e6eefc;
+    --done: #1f8a4c; --done-soft: #e3f4ea; --wait: #b25e00; --wait-soft: #fff1df;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #151517; --card: #1f1f22; --text: #ececea; --muted: #a0a09a;
+      --line: #34343a; --accent: #7aa7ff; --accent-soft: #1f2b44;
+      --done: #5fcf8f; --done-soft: #1b3226; --wait: #ffb766; --wait-soft: #3a2a17;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  h2 { font-size: 20px; margin: 40px 0 12px; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+
+  .here {
+    background: var(--accent-soft); border: 1px solid var(--accent);
+    border-radius: 12px; padding: 18px 20px;
+  }
+  .here .label { font-size: 13px; font-weight: 600; color: var(--accent); text-transform: uppercase; letter-spacing: .04em; }
+  .here .name { font-size: 22px; font-weight: 700; margin: 2px 0 6px; }
+
+  .bar { height: 10px; background: var(--line); border-radius: 99px; overflow: hidden; margin: 14px 0 4px; }
+  .bar > div { height: 100%; background: var(--accent); }
+  .bar-text { font-size: 14px; color: var(--muted); }
+
+  .waiting {
+    background: var(--wait-soft); border: 1px solid var(--wait);
+    border-radius: 12px; padding: 16px 20px; margin-top: 16px;
+  }
+  .waiting strong { color: var(--wait); }
+  .waiting ul { margin: 8px 0 0; padding-left: 20px; }
+
+  .flow {
+    display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+    font-size: 14px; color: var(--muted);
+  }
+  .flow span { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; color: var(--text); }
+
+  .phase {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 16px 20px; margin-bottom: 12px;
+  }
+  .phase.now { border: 2px solid var(--accent); }
+  .phase.done { opacity: .8; }
+  .phase-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+  .phase-title { font-weight: 700; font-size: 17px; }
+  .phase p { margin: 6px 0 0; }
+  .phase .k { color: var(--muted); font-size: 14px; }
+
+  .tag { font-size: 12px; font-weight: 700; border-radius: 99px; padding: 2px 10px; white-space: nowrap; }
+  .tag.done  { background: var(--done-soft); color: var(--done); }
+  .tag.now   { background: var(--accent); color: #fff; }
+  .tag.next  { background: var(--accent-soft); color: var(--accent); }
+  .tag.later { background: var(--line); color: var(--muted); }
+
+  dl { margin: 0; }
+  dt { font-weight: 700; margin-top: 12px; }
+  dd { margin: 2px 0 0; color: var(--muted); }
+  footer { margin-top: 40px; font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Check&amp;Ship: build progress</h1>
+  <p class="sub">Where we are, what is done, and what comes next.</p>
+
+  <section class="here" id="here"></section>
+
+  <section class="waiting" id="waiting"></section>
+
+  <h2>How Check&amp;Ship works (the big picture)</h2>
+  <div class="flow">
+    <span>Founder's app (staging)</span>→<span>Intake + permission</span>→<span>Secret scan</span>→<span>Rule review</span>→<span>Two-user test</span>→<span>Fix PR</span>→<span>Re-test</span>→<span>Report + video</span>
+  </div>
+  <p class="sub" style="margin-top:12px">Plan: sell first (phases 1–2), then build the full agent only if people pay.</p>
+
+  <h2>All phases</h2>
+  <div id="phases"></div>
+
+  <h2>Key words</h2>
+  <dl>
+    <dt>Vibe-coded app</dt><dd>An app built mostly by AI tools (Lovable, Bolt, Replit, Cursor) by someone who may not code.</dd>
+    <dt>Supabase</dt><dd>A popular database + login service many of these apps use.</dd>
+    <dt>RLS (Row Level Security)</dt><dd>Database rules that decide which user can see which rows. Missing or wrong RLS = users can see each other's data.</dd>
+    <dt>Staging</dt><dd>A test copy of the app with fake data. We only test there, never on the real app.</dd>
+    <dt>Two-user test</dt><dd>We make user A and user B, then check if A can see or change B's data.</dd>
+    <dt>Pull request (PR)</dt><dd>A proposed code change the founder can review and accept.</dd>
+    <dt>Demand test</dt><dd>14 days of trying to sell before building much, to see if people will really pay.</dd>
+  </dl>
+
+  <footer id="updated"></footer>
+</main>
+
+<script>
+  // ===== EDIT THIS SECTION AT THE END OF EVERY PHASE =====
+  // status: "done" | "now" | "next" | "later"
+  const LAST_UPDATED = "2026-12-14";
+
+  const WAITING_ON_YOU = [
+    "Create an empty GitHub repo (suggested name: CheckAndShip) and give Claude the link.",
+    "Open Claude Code in D:\\L-Home\\CheckAndShip and say hi.",
+  ];
+
+  const PHASES = [
+    { n: 0,  status: "now",   name: "Setup and first decisions",
+      goal: "Connect GitHub, make the first commit, and choose the basic tools.",
+      build: "Repo on GitHub, project log files, decisions on stack, AI providers and payments.",
+      learn: "How the service works end to end, and the legal lines we never cross." },
+    { n: 1,  status: "next",  name: "Broken demo app, video and landing page",
+      goal: "Proof we can show anyone, built on our own app with fake data.",
+      build: "Our own Supabase app with a hole on purpose, a 3-minute fix video, a one-page site.",
+      learn: "What RLS is, how the hole works, and how to fix it." },
+    { n: 2,  status: "later", name: "Demand test (14 days)",
+      goal: "Find out if founders really want this and will pay.",
+      build: "Evidence log of 20 real posts, daily outreach, free checks, $49 founding slots.",
+      learn: "How to reach founders with zero network. Gate: 10 opt-ins and 2 paid by day 14." },
+    { n: 3,  status: "later", name: "Agent v0: intake, secret scan, rule review",
+      goal: "The first part of the checker agent.",
+      build: "Permission check, secret scanner, AI review of database rules.",
+      learn: "How an agent pipeline is built from small safe steps." },
+    { n: 4,  status: "later", name: "Agent v1: two-user test",
+      goal: "Prove whether user A can see user B's data, on staging only.",
+      build: "Automated two-user test with full logs.",
+      learn: "Why testing that rules BLOCK access beats checking that they exist." },
+    { n: 5,  status: "later", name: "Report and video script",
+      goal: "A report a non-technical founder understands in 2 minutes.",
+      build: "Report generator (Markdown + HTML) and a video script.",
+      learn: "How to explain risk calmly and honestly." },
+    { n: 6,  status: "later", name: "Fix PR and re-test",
+      goal: "Fix what we find and prove the fix works.",
+      build: "Fix pull request generator and automatic re-test.",
+      learn: "Writing small, safe fixes." },
+    { n: 7,  status: "later", name: "Router, caching, cost caps",
+      goal: "Run reliably on free AI tiers.",
+      build: "Switch between AI providers, cache calls, hard limits.",
+      learn: "How to keep an agent cheap and stable." },
+    { n: 8,  status: "later", name: "First paid checks",
+      goal: "Deliver to real clients and collect testimonials.",
+      build: "Client checks, anonymized case studies.",
+      learn: "Running a real service end to end." },
+    { n: 9,  status: "later", name: "Wider checks",
+      goal: "Cover problems platforms don't fix for you.",
+      build: "Webhooks, AI cost caps, auth logic, Bolt/Replit/Cursor apps.",
+      learn: "Going beyond one problem so the business lasts." },
+    { n: 10, status: "later", name: "Ship Safely monthly plan",
+      goal: "Recurring income from apps with paying users.",
+      build: "Re-test after changes, monthly note.",
+      learn: "How to turn one-off work into monthly revenue." },
+    { n: 11, status: "later", name: "Launch and scale outreach",
+      goal: "Steady flow of new clients.",
+      build: "Public launch posts, more case studies, cold email setup.",
+      learn: "Growing from first clients to a real business." },
+  ];
+  // ===== END OF EDIT SECTION =====
+
+  const TAG_TEXT = { done: "Done", now: "Now", next: "Next", later: "Later" };
+
+  function renderHere() {
+    const current = PHASES.find(p => p.status === "now") || PHASES[PHASES.length - 1];
+    const doneCount = PHASES.filter(p => p.status === "done").length;
+    const percent = Math.round((doneCount / PHASES.length) * 100);
+    document.getElementById("here").innerHTML = `
+      <div class="label">We are here</div>
+      <div class="name">Phase ${current.n}: ${current.name}</div>
+      <div>${current.goal}</div>
+      <div class="bar"><div style="width:${percent}%"></div></div>
+      <div class="bar-text">${doneCount} of ${PHASES.length} phases done</div>`;
+  }
+
+  function renderWaiting() {
+    const box = document.getElementById("waiting");
+    if (WAITING_ON_YOU.length === 0) { box.hidden = true; return; }
+    box.innerHTML = `<strong>Waiting on you</strong>
+      <ul>${WAITING_ON_YOU.map(item => `<li>${item}</li>`).join("")}</ul>`;
+  }
+
+  function renderPhases() {
+    document.getElementById("phases").innerHTML = PHASES.map(p => `
+      <article class="phase ${p.status}">
+        <div class="phase-head">
+          <span class="phase-title">Phase ${p.n}: ${p.name}</span>
+          <span class="tag ${p.status}">${TAG_TEXT[p.status]}</span>
+        </div>
+        <p>${p.goal}</p>
+        <p><span class="k">We build:</span> ${p.build}</p>
+        <p><span class="k">You learn:</span> ${p.learn}</p>
+      </article>`).join("");
+  }
+
+  renderHere();
+  renderWaiting();
+  renderPhases();
+  document.getElementById("updated").textContent = `Last updated: ${LAST_UPDATED}`;
+</script>
+</body>
+</html>

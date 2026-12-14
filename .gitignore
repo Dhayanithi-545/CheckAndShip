@@ -1,0 +1,23 @@
+# Claude notes (private, not for the repo)
+CLAUDE.md
+CLAUDE.local.md
+.claude/settings.local.json
+
+# Secrets: never commit. Keep .env.example as a safe template.
+.env
+.env.*
+!.env.example
+
+# Client work: never commit client code, data or reports
+clients/
+
+# Real outreach and evidence logs (contain real people's names)
+tracking/
+
+# Python
+__pycache__/
+.venv/
+*.pyc
+
+# Node (demo app)
+node_modules/
