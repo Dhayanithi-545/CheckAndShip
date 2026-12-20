@@ -15,16 +15,29 @@ from urllib.parse import quote, urlparse
 
 from audit import finding
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Never follow a redirect: it could send our request to a host that is not in the scope."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
 REQUIRED_FIELDS = ("client", "project_url", "environment", "signed_by", "signed_on",
                    "valid_until", "tests", "allowed_hosts", "tables")
 
 
-def require_permission(scope_path, test_name="two-user"):
-    """Load the scope file and check it really allows this test. Raises PermissionError if not."""
+def load_scope(scope_path):
+    """Read a signed scope file (used by the command line). Raises PermissionError if missing."""
     path = Path(scope_path)
     if not path.is_file():
         raise PermissionError(f"No signed scope file at {path}. Active tests need written permission.")
-    scope = json.loads(path.read_text(encoding="utf-8"))
+    return require_permission(json.loads(path.read_text(encoding="utf-8")))
+
+
+def require_permission(scope, test_name="two-user"):
+    """Check the scope really allows this test. Raises PermissionError if not."""
     missing = [f for f in REQUIRED_FIELDS if not scope.get(f)]
     if missing:
         raise PermissionError(f"Scope file is missing: {', '.join(missing)}")
@@ -63,10 +76,13 @@ class Client:
         data = json.dumps(body).encode() if body is not None else None
         request = urllib.request.Request(self.base + path, data=data, headers=headers, method=method)
         try:
-            with urllib.request.urlopen(request, timeout=20) as response:
+            with _OPENER.open(request, timeout=20) as response:
                 status, payload = response.status, json.loads(response.read() or b"null")
         except urllib.error.HTTPError as error:
             status, payload = error.code, None
+            error.close()
+        except (urllib.error.URLError, TimeoutError, ValueError):
+            raise RuntimeError("Could not reach the project (or it sent an unexpected answer).") from None
         time.sleep(0.2)   # be gentle with the client's staging project
         rows = len(payload) if isinstance(payload, list) else 0
         self.log.append({"who": who, "method": method, "path": path, "status": status, "rows": rows})
@@ -123,16 +139,31 @@ def test_table(client, table, owner_col, user_a, user_b):
     return found
 
 
-def run_two_user_test(scope_path):
-    """Full test. Keys and passwords come from environment variables only."""
-    scope = require_permission(scope_path)
-    env = {k: os.environ.get(k, "") for k in ("SUPABASE_ANON_KEY", "TEST_USER_A_EMAIL", "TEST_USER_A_PASSWORD",
-                                                "TEST_USER_B_EMAIL", "TEST_USER_B_PASSWORD")}
-    if missing := [k for k, v in env.items() if not v]:
+def verify_ownership(client, expected_token):
+    """Proof the person owns the project: only an owner can create this function in their database."""
+    status, answer = client.call("owner check", "POST", "/rest/v1/rpc/checkandship_verify", body={})
+    if status != 200 or answer != expected_token:
+        raise PermissionError("Ownership check failed. Run the verification SQL in this project's SQL editor first.")
+
+
+def credentials_from_env():
+    """Command-line use: keys and passwords come from environment variables (.env) only."""
+    names = {"anon_key": "SUPABASE_ANON_KEY", "a_email": "TEST_USER_A_EMAIL", "a_password": "TEST_USER_A_PASSWORD",
+             "b_email": "TEST_USER_B_EMAIL", "b_password": "TEST_USER_B_PASSWORD"}
+    creds = {k: os.environ.get(v, "") for k, v in names.items()}
+    if missing := [names[k] for k, v in creds.items() if not v]:
         raise RuntimeError(f"Set these environment variables first (see .env.example): {', '.join(missing)}")
-    client = Client(scope, env["SUPABASE_ANON_KEY"])
-    user_a = client.sign_in("A", env["TEST_USER_A_EMAIL"], env["TEST_USER_A_PASSWORD"])
-    user_b = client.sign_in("B", env["TEST_USER_B_EMAIL"], env["TEST_USER_B_PASSWORD"])
+    return creds
+
+
+def run_two_user_test(scope, creds, ownership_token=None):
+    """Full test. `scope` must pass require_permission. Credentials are used in memory only."""
+    scope = require_permission(scope)
+    client = Client(scope, creds["anon_key"])
+    if ownership_token:
+        verify_ownership(client, ownership_token)
+    user_a = client.sign_in("A", creds["a_email"], creds["a_password"])
+    user_b = client.sign_in("B", creds["b_email"], creds["b_password"])
     findings = []
     for table in scope["tables"]:
         findings += test_table(client, table["name"], table["owner_column"], user_a, user_b)

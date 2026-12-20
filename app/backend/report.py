@@ -49,8 +49,13 @@ def tested_lines(result):
                "The checks read code patterns and can miss unusual code."]
     if result.get("live"):
         ran.append(f"Two-user test on the staging project ({len(result['live']['requests'])} requests, all logged)")
+        if not result["intake"].get("files_scanned"):
+            ran = ran[-1:]   # live-only report: the code checks did not run
+            not_ran.insert(0, "The code was not checked in this report (run a code check too).")
     else:
         not_ran.insert(0, "The two-user test was not run (it needs a signed scope note and a staging project).")
+    if result.get("ai_note"):
+        ran.append(result["ai_note"] + " The AI only rewords; our checks decide every finding.")
     return ran, not_ran
 
 

@@ -423,3 +423,13 @@ def compare(before, after):
     for f in before["findings"]:
         f["status"] = "open" if f["id"] in still_open else "fixed"
     return before
+
+
+def fix_and_recheck(root):
+    """Check, write the fix INTO `root`, check again. Always pass a copy of the code, never the original."""
+    before = run_static(root)
+    fix_file = write_fix(root)
+    result = compare(before, run_static(root))
+    result.update(retested=True, fix_file=fix_file.name if fix_file else None,
+                  fix_sql=fix_file.read_text(encoding="utf-8") if fix_file else "")
+    return result
