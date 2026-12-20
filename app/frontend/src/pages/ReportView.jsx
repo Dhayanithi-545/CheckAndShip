@@ -34,7 +34,7 @@ export default function ReportView({ id }) {
   return (
     <div className="page">
       <PageHeader title={doc.name}
-        subtitle={`${new Date(doc.created).toLocaleString()} · ${r.intake.platform} · ${r.intake.backend} · ${r.intake.app_folder}`}>
+        subtitle={`Checked ${new Date(doc.created).toLocaleString()} from ${r.intake.app_folder}. Platform: ${r.intake.platform}. Backend: ${r.intake.backend}.`}>
         <a className="btn btn-secondary btn-sm" href={file("report.html")} target="_blank" rel="noreferrer">
           <Icon name="file" size={16} /><span>Open report</span>
         </a>
@@ -94,7 +94,7 @@ export default function ReportView({ id }) {
 
       {r.fix_sql && (
         <section className="card">
-          <div className="sub-card-head">
+          <div className="part-head">
             <h2 className="card-title">Database fix</h2>
             <div className="row-actions">
               <CopyButton text={r.fix_sql} />

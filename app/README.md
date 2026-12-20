@@ -1,79 +1,69 @@
-# Check&Ship app
+# Check&Ship app (SaaS)
 
-Point it at an app's code folder. It finds security holes, writes the fix, re-checks, and writes a plain-English report and video script.
+Founders sign up, upload their app's code (a zip or a public GitHub repo), and get a plain-English report: open database rules, leaked keys, risky server code, and the database fix, re-checked. A two-user test runs on their own staging Supabase project after they prove they own it.
 
-**No installs needed.** Only Python 3.10+ (standard library). The commands are the same on Windows and Ubuntu (on Ubuntu, use `python3` instead of `python`). Run every command from the repo root.
+## Run it (Windows and Ubuntu)
+```bash
+# 1. Backend: only the Python standard library is needed
+python app/backend/test_app.py                 # 24 tests
 
-## Files (what each one does)
+# 2. Frontend (Node 20+)
+cd app/frontend && npm install && npm run build && cd ../..
+
+# 3. Start: the Python server serves the API and the built React app
+python app/backend/main.py serve               # http://127.0.0.1:8000
+```
+While you work on the UI, run `npm run dev` in `app/frontend` (http://localhost:5173). It sends `/api` calls to the Python server on port 8000.
+
+Optional packages (`pip install -r app/requirements.txt`):
+- `anthropic`: only needed when a user brings an Anthropic key.
+- `pymongo`: only needed when `MONGO_URI` is set.
+
+## Settings (`.env`, see `.env.example`)
+| Setting | What it does |
+|---|---|
+| `GROQ_API_KEY` | The free AI for users with no key of their own. If it is missing, reports say exactly why AI is off; the checks still run. |
+| `MONGO_URI` | Use MongoDB. Empty = a local JSON file in `app/data/`. |
+| `SECRET_KEY` | Signs ownership tokens. Set it in production. |
+| `COOKIE_SECURE=true` | Set it when the site runs on https (Secure cookie + HSTS). |
+| `TRUST_PROXY=true` | Set it only behind Caddy or nginx. |
+
+## Files
 ```
 app/
-  backend/main.py        start here: command line + local web server
-  backend/audit.py       code checks: platform, secret keys, database rules, server code; writes fixes
-  backend/live_test.py   two-user test on a staging database (refuses without a signed scope file)
-  backend/report.py      report.md, report.html, video-script.md
-  backend/ai.py          optional AI wording (Groq -> Gemini), cached, max 3 calls a run
-  backend/test_app.py    tests
-  frontend/index.html    dashboard (served by main.py)
-  frontend/landing.html  public sales page (static, host anywhere)
-  demo-broken-app/       OUR app, broken on purpose: 9 known holes, fake keys
-  scope.example.json     template for the client's signed permission + scope note
-  reports/               output (git-ignored)
+  backend/
+    main.py        start here: `serve` (the SaaS) + owner command-line tools
+    server.py      web API, uploads, rate limits, security headers, serves frontend/dist
+    auth.py        sign up / log in / log out / delete account, hashed DB sessions
+    db.py          MongoDB if MONGO_URI is set, else app/data/db.json
+    audit.py       the checks: secrets, Supabase/Firebase rules, server code; writes the fix
+    live_test.py   two-user test (scope + ownership proof, no redirects, request budget)
+    ai.py          bring-your-own-key AI (Anthropic, OpenAI, Gemini, Groq, OpenRouter) + free Groq fallback
+    report.py      report.md / report.html / video script
+    test_app.py    24 tests, including a fake Supabase and a full API run
+  frontend/        Vite + React
+    src/App.jsx           shell, login state, page switch
+    src/pages/*.jsx       Landing, Auth, NewCheck, LiveTest, Reports, ReportView, Settings
+    src/components/ui.jsx our mark, icons, keys, fields
+    src/components/AsciiField.jsx  our background: a live character field
+    src/tokens.css + base.css      design tokens (Hallmark, Cobalt theme in our teal)
+    src/styles.css                 all the page styles
+  demo-broken-app/  OUR app with 9 holes on purpose (fake keys) — test fixture and sales proof
 ```
-How the parts connect:
-```
-main.py ──> audit.py ──> report.py ──> reports/<name>/
-   │            └─ writes fix SQL (on a copy) ─> audit.py again (re-check)
-   ├──> live_test.py (only with signed scope) ─┘
-   └──> ai.py (only if --ai is not "none")
-```
 
-## Run it
-```bash
-python app/backend/test_app.py                          # 14 tests, about 4 seconds
-python app/backend/main.py check app/demo-broken-app     # code checks + report
-python app/backend/main.py fix app/demo-broken-app      # write fix on a copy, re-check, report
-python app/backend/main.py serve                        # dashboard: http://127.0.0.1:8000
-```
-The reports go to `app/reports/<name>/`. Open `report.html` in a browser and print it to PDF.
+## Security (what protects users and us)
+- **Passwords:** stored as PBKDF2 hashes.
+- **Sessions:** random tokens, stored only as hashes. Logout really ends the session.
+- **Login:** takes the same time whether an email exists or not. Five wrong passwords lock that email for 5 minutes.
+- **Rate limits:** 30 login/sign-up attempts per IP per hour. Each user gets 20 scans, 30 uploads and 5 live tests per hour.
+- **Cookies and CSRF:** `HttpOnly` + `SameSite=Strict` cookies, plus an Origin check on every `POST`/`DELETE`.
+- **Browser headers:** a strict content security policy, no framing, no caching of private data. Report pages run no scripts at all.
+- **Uploaded code:** unpacked with limits on paths and real unpacked size, then deleted right after the scan. Users only ever see their own reports.
+- **Two-user test:**
+  - It only reaches `https://<ref>.supabase.co`, and never follows redirects.
+  - The user must first run one SQL line in their own project, which proves ownership.
+  - It is staging only, needs the user's confirmation, and reads data plus one no-op update. It never inserts or deletes.
+- **AI keys:** a user's key stays in their browser and is never stored on the server. The AI sees only finding titles, never code.
+- **Account deletion:** removes the user, their reports and their sessions.
 
-For a client:
-1. Clone their repo into `clients/<client>/repo`. The `clients/` folder is git-ignored.
-2. Run `check`. Then run `fix --apply`, which puts the fix on a new git branch `checkandship-fixes` in their repo. It does not push.
-3. Push that branch and open the pull request yourself.
-
-## Two-user test (staging only)
-This test sends real requests, so it needs **written permission**.
-1. The client signs the scope note. Save it as `clients/<client>/scope.json`, using `scope.example.json` as the template.
-2. Fill in `.env` from `.env.example`: the public key and two **test** users that you created on their staging project.
-3. Each test user needs at least one row in every table listed in the scope.
-4. Run `python app/backend/main.py live clients/<client>/scope.json --folder clients/<client>/repo`.
-
-The test refuses to run if any of these is true:
-- the scope file is missing
-- the environment is not `staging`
-- today is outside the dates in the scope note
-- the host is not in `allowed_hosts`
-
-It stops after `max_requests` and pauses 0.2 s between requests. Every request is logged in `result.json`.
-
-What it tries, for each table:
-- A visitor (not logged in) reads the table.
-- User A reads user B's rows.
-- User A sends a **no-op** update to B's rows, setting the owner column to the value it already has.
-
-It never inserts or deletes.
-
-## Make the demo app live (for the video and as sales proof)
-This uses our own free Supabase project with fake data only (Zone 1 in `safe-security-testing`).
-1. Create a free Supabase project called `checkandship-demo`.
-2. In the SQL editor, run `demo-broken-app/supabase/migrations/001_init.sql`.
-3. In Authentication, add two users, for example `a@demo.test` and `b@demo.test`.
-4. Insert one `notes` row and one `orders` row for each user, using their user ids. Add a `profiles` row with `id` = the user id.
-5. Copy `scope.example.json` to `clients/demo/scope.json`. Set your project URL and today's dates. You sign it yourself, because it's your project.
-6. Run the `live` command. You should see the holes. Then run the fix SQL from `app/reports/demo/fixed-code/supabase/migrations/` in the SQL editor and run `live` again. That re-test is the video.
-
-## AI explanations (optional)
-- `--ai no-training`: Groq only.
-- `--ai any`: Groq, then the Gemini free tier. Gemini's free tier may train on inputs, so a client must agree in writing first.
-
-Only finding titles and explanations are sent, with keys and emails removed. Client code is never sent. The AI only rewords; it never decides what is a finding. Model names are in `.env`. Check the provider docs if a call fails.
+Before going public: run behind Caddy or nginx with HTTPS, and set `SECRET_KEY`, `COOKIE_SECURE=true` and `TRUST_PROXY=true`.

@@ -55,3 +55,26 @@ Options considered: Cloudflare Pages, Render, Vercel Hobby
 Chosen: Cloudflare Pages (free)
 Why: Vercel Hobby forbids commercial use (from the GTM skill). The page is one static file.
 Revisit if: we need a form backend.
+
+## 2026-12-20: SaaS instead of a local tool
+Options considered: A) local tool for Dhayanithi only, B) public SaaS where anyone signs up
+Chosen: B (Dhayanithi's call). No payments yet.
+Why: founders run checks themselves; Dhayanithi reviews and sells the fix service.
+Revisit if: costs or abuse appear (then add payments, captcha, stricter limits).
+
+## 2026-12-20: Bring your own AI key, free Groq fallback
+Options considered: A) one server key for everyone, B) each user's own key, C) B plus a free server key when the user has none
+Chosen: C. The provider is detected from the key prefix (sk-ant-, sk-or-, gsk_, AIza, sk-); if unknown, the user picks it and we list that key's models.
+Why: zero AI cost for us; free keys work; Groq's free key keeps it working for users with no key.
+Revisit if: the free Groq key hits its limits often.
+
+## 2026-12-20: Frontend: Vite + React, designed with Hallmark
+Options considered: A) plain HTML page, B) React + Vite with a Hallmark redesign (Cobalt theme in our teal)
+Chosen: B. Our own mark (two cells, A and B, with a wall between) and a live character field as the background pattern.
+Why: a SaaS needs login and several screens; Hallmark avoids the generic generated look.
+Revisit if: we add a design system file (Hallmark `design.md`).
+
+## 2026-12-20: Storage
+Options considered: MongoDB only, JSON file only, both behind one interface
+Chosen: both (db.py). MONGO_URI set = MongoDB, else app/data/db.json.
+Why: works today with nothing installed; MongoDB later by adding one line to .env.

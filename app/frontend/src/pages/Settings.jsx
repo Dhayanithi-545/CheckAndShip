@@ -99,8 +99,8 @@ export default function Settings() {
         </Button>
 
         {providers && (
-          <div className="sub-card">
-            <p><b>We couldn't tell whose key this is.</b> Which provider is it from?</p>
+          <div className="part">
+            <p><b>We couldn’t tell whose key this is.</b> Which provider is it from?</p>
             <div className="provider-list">
               {Object.entries(providers).map(([id, label]) => (
                 <button key={id} type="button" className="provider-pill clickable" onClick={() => checkKey(id)}>{label}</button>
@@ -110,8 +110,8 @@ export default function Settings() {
         )}
 
         {info && (
-          <div className="sub-card">
-            <p className="ok-line"><Icon name="check" size={16} /> Key works · <b>{info.name}</b></p>
+          <div className="part">
+            <p className="ok-line"><Icon name="check" size={16} /> Key works for <b>{info.name}</b></p>
             {info.may_train && (
               <Alert kind="warn">Free tiers from this provider may use requests to train their models. We only send
                 finding titles (with keys and emails removed), never your code.</Alert>
@@ -141,7 +141,7 @@ export default function Settings() {
           <p className="muted">Checking…</p>
         ) : freeAi.available ? (
           <p className="muted">That's fine. Without your own key, reports are explained by our free AI
-            ({freeAi.provider} · {freeAi.model}). It is shared by everyone, so it can be busy at times.</p>
+            ({freeAi.provider}, {freeAi.model}). It is shared by everyone, so it can be busy at times.</p>
         ) : (
           <Alert kind="warn">The free AI is not set up on this server right now, so reports will have no AI
             explanations unless you add your own key. The checks and fixes still work fully without AI.</Alert>

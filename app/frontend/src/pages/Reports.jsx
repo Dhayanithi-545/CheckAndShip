@@ -38,9 +38,9 @@ export default function Reports() {
             <div className="report-item-side">
               <div className="count-row">
                 {LEVELS.filter((l) => r.counts?.[l]).map((l) => (
-                  <span key={l} className={`badge sev-${l}`}>{r.counts[l]} {l}</span>
+                  <span key={l} className={`sev sev-${l}`}>{r.counts[l]} {l}</span>
                 ))}
-                {!LEVELS.some((l) => r.counts?.[l]) && <span className="badge status-fixed">No issues</span>}
+                {!LEVELS.some((l) => r.counts?.[l]) && <span className="status status-fixed">No issues</span>}
               </div>
               <time className="muted small">{new Date(r.created).toLocaleString()}</time>
             </div>

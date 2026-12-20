@@ -85,9 +85,9 @@ export default function LiveTest() {
           </div>
         </Field>
         {sql && (
-          <div className="sub-card">
-            <div className="sub-card-head">
-              <span>Run this once in your project's <b>SQL editor</b>:</span>
+          <div className="part">
+            <div className="part-head">
+              <span>Run this once in your project’s <b>SQL editor</b>:</span>
               <CopyButton text={sql} />
             </div>
             <pre className="code">{sql}</pre>

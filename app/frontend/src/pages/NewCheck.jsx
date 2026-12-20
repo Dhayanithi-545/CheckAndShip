@@ -127,12 +127,12 @@ export default function NewCheck() {
         <div className="ai-strip">
           <Icon name="sparkle" size={16} />
           {ai?.key ? (
-            <span>Plain-English explanations by <b>{ai.providerName}</b> · {ai.model}</span>
+            <span>Plain-English explanations by <b>{ai.providerName}</b>, using {ai.model}.</span>
           ) : freeAi?.available ? (
-            <span>Explanations by our free AI (<b>{freeAi.provider}</b> · {freeAi.model}).{" "}
+            <span>Plain-English explanations by our free AI (<b>{freeAi.provider}</b>, {freeAi.model}).{" "}
               <a href="#/app/settings">Use your own key</a></span>
           ) : freeAi ? (
-            <span>AI explanations are off: no key in your settings and the free AI isn't set up on this server.{" "}
+            <span>AI explanations are off: no key in your settings and the free AI isn’t set up on this server.{" "}
               <a href="#/app/settings">Add your key</a> (free keys work).</span>
           ) : (
             <span>Checking AI…</span>

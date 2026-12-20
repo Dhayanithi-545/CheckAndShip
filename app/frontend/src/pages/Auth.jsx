@@ -1,6 +1,7 @@
 // Log in and sign up (one page, two modes).
 import { useState } from "react";
 import { api } from "../api.js";
+import AsciiField from "../components/AsciiField.jsx";
 import { Alert, Button, Field, Icon, Logo } from "../components/ui.jsx";
 
 export default function Auth({ mode, onDone }) {
@@ -25,7 +26,8 @@ export default function Auth({ mode, onDone }) {
 
   return (
     <div className="auth">
-      <aside className="auth-side">
+      <aside className="auth-side graphite">
+        <AsciiField tone="graphite" quietLeft={0.8} />
         <Logo />
         <div className="auth-side-body">
           <h2>Launch without the leaks.</h2>

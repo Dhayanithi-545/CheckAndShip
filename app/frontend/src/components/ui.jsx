@@ -32,21 +32,41 @@ export function Icon({ name, size = 18 }) {
   );
 }
 
+// Our mark: a tile cut on two corners (the panel shape we use everywhere) holding two cells,
+// user A and user B, with a wall between them. It is the one thing we test.
+export function Mark({ size = 28 }) {
+  return (
+    <svg className="mark" width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
+      <path className="mark-tile" d="M9 1h22v22l-8 8H1V9z" />
+      <rect className="mark-cell" x="6" y="12" width="7" height="8" />
+      <rect className="mark-wall" x="15" y="7" width="2" height="18" />
+      <rect className="mark-cell" x="19" y="12" width="7" height="8" />
+    </svg>
+  );
+}
+
 export function Logo({ onClick }) {
   return (
-    <a className="logo" href="#/" onClick={onClick}>
-      <span className="logo-mark"><Icon name="shield" size={18} /></span>
-      <span>Check<b>&amp;</b>Ship</span>
+    <a className="logo" href="#/" onClick={onClick} aria-label="Check&Ship home">
+      <Mark />
+      <span className="wordmark">Check&amp;Ship</span>
     </a>
   );
 }
 
+const SEVERITY_LABEL = { critical: "Critical", high: "High", medium: "Medium", low: "Low" };
+
 export function Severity({ level }) {
-  return <span className={`badge sev-${level}`}>{level}</span>;
+  return <span className={`sev sev-${level}`}>{SEVERITY_LABEL[level] || level}</span>;
 }
 
 export function Status({ status }) {
-  return <span className={`badge status-${status}`}>{status === "fixed" ? "Fixed" : "Open"}</span>;
+  return (
+    <span className={`status status-${status}`}>
+      <Icon name={status === "fixed" ? "check" : "eye"} size={14} />
+      {status === "fixed" ? "Fixed" : "Still open"}
+    </span>
+  );
 }
 
 export function Alert({ kind = "error", children }) {
