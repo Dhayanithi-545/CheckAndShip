@@ -1,0 +1,94 @@
+<!doctype html>
+<!-- Check&Ship public one-page site. Static: host it as-is on Cloudflare Pages.
+     Before publishing: set CONTACT_EMAIL below and replace the video placeholder. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Check&Ship — Launch Safety Check</title>
+<meta name="description" content="A fixed-price safety check for apps built with Lovable, Bolt, v0, Replit or Cursor on Supabase or Firebase.">
+<style>
+  :root { --bg:#fbfbf8; --text:#1c1c1c; --muted:#5c5c5c; --line:#e2e2dc; --brand:#1f5f4a; --soft:#eef4f1; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#141617; --text:#ececec; --muted:#a9a9a9; --line:#33373a; --brand:#5fc2a0; --soft:#1d2a25; } }
+  * { box-sizing:border-box; }
+  body { margin:0; font:17px/1.6 system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  .wrap { max-width:820px; margin:0 auto; padding:0 16px; }
+  header { padding:18px 0; font-weight:700; color:var(--brand); font-size:20px; }
+  h1 { font-size:clamp(28px, 5vw, 42px); line-height:1.2; margin:24px 0 12px; }
+  h2 { margin-top:48px; }
+  .lead { font-size:19px; color:var(--muted); }
+  .video { aspect-ratio:16/9; background:var(--soft); border:1px dashed var(--line); border-radius:12px;
+           display:grid; place-items:center; color:var(--muted); margin:24px 0; text-align:center; padding:16px; }
+  .steps { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px; }
+  .steps div, .price { border:1px solid var(--line); border-radius:10px; padding:14px; }
+  .prices { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px; }
+  .price b { font-size:26px; display:block; }
+  .price.main { border-color:var(--brand); background:var(--soft); }
+  form { display:grid; gap:10px; max-width:480px; }
+  input, select, textarea { padding:10px; border:1px solid var(--line); border-radius:8px; font:inherit; background:var(--bg); color:var(--text); }
+  button { background:var(--brand); color:#fff; border:0; border-radius:8px; padding:12px; font:inherit; font-weight:600; cursor:pointer; }
+  .small { font-size:14px; color:var(--muted); }
+  footer { margin:56px 0 24px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>Check&amp;Ship</header>
+
+  <h1>Can one user of your app see another user's data?</h1>
+  <p class="lead">Apps built with Lovable, Bolt, v0, Replit or Cursor often launch with database rules that are missing or too open.
+    We check your staging copy with two test accounts, fix what we find, and prove the fix works.</p>
+
+  <div class="video">Video: a 3-minute walkthrough of our own demo app — the problem, the fix, the re-test.<br>(placeholder)</div>
+
+  <h2>What we check</h2>
+  <ul>
+    <li><b>The two-user test:</b> logged in as test user A, can we read or change test user B's rows?</li>
+    <li><b>Database rules:</b> Supabase RLS policies and Firebase rules, including rules that exist but are too open.</li>
+    <li><b>Secret keys</b> in the code that ships to the browser.</li>
+    <li><b>AI endpoints</b> anyone can call with no spending cap, and <b>payment webhooks</b> that skip the signature check.</li>
+  </ul>
+
+  <h2>How it works</h2>
+  <div class="steps">
+    <div><b>1. Permission</b><br>You sign a one-page scope note. We test your staging copy only, never production.</div>
+    <div><b>2. Check</b><br>Code checks plus the two-user test, with every request logged.</div>
+    <div><b>3. Fix</b><br>Small, reviewed changes as a pull request.</div>
+    <div><b>4. Re-test + report</b><br>We run the same tests again. You get a plain-English report and a short video.</div>
+  </div>
+
+  <h2>Pricing</h2>
+  <div class="prices">
+    <div class="price main"><b>$49</b>Founding check — first 5 customers only.</div>
+    <div class="price"><b>$149</b>Launch Safety Check: report + video.</div>
+    <div class="price"><b>$399</b>Check + Fix: pull request and re-test. Your $149 counts toward it within 30 days.</div>
+  </div>
+
+  <h2>Ask for a check</h2>
+  <form id="ask">
+    <input name="name" placeholder="Your name" required>
+    <input name="email" type="email" placeholder="Email" required>
+    <input name="app" placeholder="App name or link">
+    <select name="tool"><option>Lovable</option><option>Bolt</option><option>v0</option><option>Replit</option><option>Cursor</option><option>Other</option></select>
+    <textarea name="note" rows="3" placeholder="Anything we should know (optional)"></textarea>
+    <button type="submit">Send request</button>
+    <p class="small">This opens your email app. We reply within one working day. Nothing is tested until you sign the scope note.</p>
+  </form>
+
+  <footer class="small">
+    A check covers the tests listed in your report on the day they ran. It is not a guarantee that an app is secure.
+    We never test apps without written permission.
+  </footer>
+</div>
+<script>
+  const CONTACT_EMAIL = "you@example.com";   // TODO: set before publishing
+  document.getElementById("ask").onsubmit = (event) => {
+    event.preventDefault();
+    const data = Object.fromEntries(new FormData(event.target));
+    const body = Object.entries(data).map(([k, v]) => `${k}: ${v}`).join("\n");
+    location.href = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent("Check&Ship request: " + (data.app || data.name))}&body=${encodeURIComponent(body)}`;
+  };
+</script>
+</body>
+</html>
