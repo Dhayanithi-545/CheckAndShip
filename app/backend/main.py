@@ -18,12 +18,13 @@ import live_test
 import report
 import server
 
-APP_DIR = Path(__file__).resolve().parent.parent
+BACKEND_DIR = Path(__file__).resolve().parent
+APP_DIR = BACKEND_DIR.parent
 
 
 def load_env():
-    """Read KEY=value lines from app/.env or the repo's .env (real environment variables win)."""
-    for path in (APP_DIR / ".env", APP_DIR.parent / ".env"):
+    """Read KEY=value lines from app/backend/.env (with legacy fallbacks); real env vars win."""
+    for path in (BACKEND_DIR / ".env", APP_DIR / ".env", APP_DIR.parent / ".env"):
         if path.is_file():
             for line in path.read_text(encoding="utf-8").splitlines():
                 if "=" in line and not line.lstrip().startswith("#"):

@@ -13,6 +13,7 @@ Safety: users can only see their own reports; code is unpacked to a temp folder 
 after the scan; live tests only reach https://<ref>.supabase.co after an ownership check.
 """
 import json
+import os
 import re
 import shutil
 import tempfile
@@ -216,6 +217,17 @@ def get_report(user, report_id):
     return doc
 
 
+def allowed_origins():
+    """Allowed frontend origins from FRONTEND_URL (comma-separated, e.g. http://localhost:5173)."""
+    raw = os.environ.get("FRONTEND_URL", "")
+    return {o.strip().rstrip("/") for o in raw.split(",") if o.strip()}
+
+
+def cookie_samesite():
+    value = os.environ.get("COOKIE_SAMESITE", "Strict").strip().capitalize()
+    return value if value in ("Strict", "Lax", "None") else "Strict"
+
+
 # ---------- HTTP ----------
 
 class Handler(BaseHTTPRequestHandler):
@@ -228,12 +240,23 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass   # keep the console quiet; never log request bodies (they can hold passwords and keys)
 
+    def cors_headers(self):
+        origin = (self.headers.get("Origin") or "").rstrip("/")
+        if origin and origin in allowed_origins():
+            return {
+                "Access-Control-Allow-Origin": origin,
+                "Access-Control-Allow-Credentials": "true",
+                "Vary": "Origin",
+            }
+        return {}
+
     def reply(self, status, body, ctype="application/json", headers=None):
         data = body if isinstance(body, bytes) else (json.dumps(body) if ctype == "application/json" else body).encode()
         self.send_response(status)
         self.send_header("Content-Type", f"{ctype}; charset=utf-8" if ctype.startswith(("text", "application/json")) else ctype)
         self.send_header("Content-Length", str(len(data)))
-        for key, value in {**SECURITY_HEADERS, **(headers or {})}.items():
+        cors = self.cors_headers() if self.path.startswith("/api/") else {}
+        for key, value in {**SECURITY_HEADERS, **cors, **(headers or {})}.items():
             self.send_header(key, value)
         if self.cookie_secure:
             self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
@@ -243,8 +266,9 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def session_cookie(self, token, max_age):
-        secure = "; Secure" if self.cookie_secure else ""
-        return {"Set-Cookie": f"{COOKIE}={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={max_age}{secure}"}
+        samesite = cookie_samesite()
+        secure = "; Secure" if (self.cookie_secure or samesite == "None") else ""
+        return {"Set-Cookie": f"{COOKIE}={token}; HttpOnly; SameSite={samesite}; Path=/; Max-Age={max_age}{secure}"}
 
     def session_token(self):
         cookie = SimpleCookie(self.headers.get("Cookie", ""))
@@ -278,9 +302,12 @@ class Handler(BaseHTTPRequestHandler):
         return body
 
     def check_same_origin(self):
-        """Block cross-site requests (CSRF). Browsers always send Origin on POST/DELETE."""
-        origin = self.headers.get("Origin")
-        if origin and origin.split("://", 1)[-1] != self.headers.get("Host"):
+        """Block cross-site requests (CSRF) unless Origin matches Host or FRONTEND_URL."""
+        origin = (self.headers.get("Origin") or "").rstrip("/")
+        if not origin:
+            return
+        same_host = origin.split("://", 1)[-1] == self.headers.get("Host")
+        if not same_host and origin not in allowed_origins():
             raise ApiError(403, "Cross-site requests are not allowed.")
 
     def client_ip(self):
@@ -397,6 +424,23 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_DELETE(self):
         self.dispatch("DELETE")
+
+    def do_OPTIONS(self):
+        if not self.path.startswith("/api/"):
+            return self.reply(404, {"error": "Not found."})
+        origin = (self.headers.get("Origin") or "").rstrip("/")
+        if origin and origin not in allowed_origins():
+            return self.reply(403, {"error": "Cross-site requests are not allowed."})
+        self.send_response(204)
+        for key, value in {
+            **SECURITY_HEADERS,
+            **self.cors_headers(),
+            "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+            "Access-Control-Allow-Headers": "Content-Type",
+            "Access-Control-Max-Age": "600",
+        }.items():
+            self.send_header(key, value)
+        self.end_headers()
 
 
 def serve(host="127.0.0.1", port=8000, secure_cookie=False, trust_proxy=False):

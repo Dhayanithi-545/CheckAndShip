@@ -1,0 +1,4 @@
+# The app runs with only the Python standard library when MONGO_URI is empty.
+# These packages are loaded only when needed:
+anthropic>=2.23.0     # when a user brings an Anthropic (Claude) key
+pymongo>=4.20.3       # when MONGO_URI is set in app/backend/.env (includes dnspython for mongodb+srv://)

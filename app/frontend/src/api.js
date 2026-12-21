@@ -1,11 +1,13 @@
 // Talks to the Python backend. The session lives in an HttpOnly cookie, so no token is handled here.
+const API_BASE = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
+export const apiUrl = (path) => `${API_BASE}/api${path}`;
 
 export async function api(path, { method = "GET", body, zip } = {}) {
   const headers = zip ? { "Content-Type": "application/zip" } : body ? { "Content-Type": "application/json" } : {};
-  const res = await fetch("/api" + path, {
+  const res = await fetch(apiUrl(path), {
     method,
     headers,
-    credentials: "same-origin",
+    credentials: API_BASE ? "include" : "same-origin",
     body: zip ?? (body ? JSON.stringify(body) : undefined),
   });
   const data = await res.json().catch(() => null);

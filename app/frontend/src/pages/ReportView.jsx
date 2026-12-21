@@ -1,6 +1,6 @@
 // One report: headline, counts, 3 actions, findings, the fix SQL, and downloads.
 import { useEffect, useState } from "react";
-import { api, go } from "../api.js";
+import { api, apiUrl, go } from "../api.js";
 import { Alert, CopyButton, Icon, PageHeader, Severity, Status } from "../components/ui.jsx";
 
 const LEVELS = ["critical", "high", "medium", "low"];
@@ -29,7 +29,7 @@ export default function ReportView({ id }) {
 
   const r = doc.result;
   const findings = r.findings.filter((f) => filter === "all" || f.severity === filter);
-  const file = (name) => `/api/reports/${id}/${name}`;
+  const file = (name) => apiUrl(`/reports/${id}/${name}`);
 
   return (
     <div className="page">

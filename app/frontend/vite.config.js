@@ -1,12 +1,20 @@
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 
-// In development (npm run dev), API calls go to the Python server on port 8000.
-// In production, the Python server serves the built files from dist/ itself.
-export default defineConfig({
-  plugins: [react()],
-  server: {
-    port: 5173,
-    proxy: { "/api": "http://127.0.0.1:8000" },
-  },
+// Frontend calls VITE_API_URL directly when set (see app/frontend/.env).
+// When VITE_API_URL is empty, Vite proxies /api to the local Python server on port 8000.
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), "");
+  return {
+    plugins: [react()],
+    server: {
+      port: 5173,
+      proxy: {
+        "/api": {
+          target: env.VITE_API_URL || "http://127.0.0.1:8000",
+          changeOrigin: false,
+        },
+      },
+    },
+  };
 });
