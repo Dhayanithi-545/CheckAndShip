@@ -1,0 +1,16 @@
+{
+  "client": "demo",
+  "project_url": "https://YOUR-STAGING-PROJECT.supabase.co",
+  "environment": "staging",
+  "signed_by": "Name of the app owner who signed the permission note",
+  "signed_on": "2026-12-20",
+  "valid_until": "2026-12-31",
+  "tests": ["two-user"],
+  "allowed_hosts": ["YOUR-STAGING-PROJECT.supabase.co"],
+  "max_requests": 200,
+  "tables": [
+    { "name": "notes", "owner_column": "user_id" },
+    { "name": "orders", "owner_column": "user_id" },
+    { "name": "profiles", "owner_column": "id" }
+  ]
+}

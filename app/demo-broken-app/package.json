@@ -1,0 +1,11 @@
+{
+  "name": "checkandship-demo-broken-app",
+  "private": true,
+  "description": "Our own app, broken on purpose, used as proof and as the test fixture. Fake keys only.",
+  "dependencies": {
+    "@supabase/supabase-js": "^2.45.0"
+  },
+  "devDependencies": {
+    "lovable-tagger": "^1.1.0"
+  }
+}

@@ -1,0 +1,34 @@
+[
+ {
+  "mode": "redesign",
+  "depth": "full",
+  "scope": "site",
+  "shape": "Feature Ledger",
+  "theme": "cobalt",
+  "axes": "light/grotesk-sans/cool",
+  "hero": "Field",
+  "nav": "edge-aligned wordmark and two keys",
+  "footer": "wordmark over disclaimer",
+  "imagery": "product",
+  "photos": [],
+  "entry": "hero",
+  "fingerprint": "teal-cobalt-field-mapping",
+  "sections": [
+   "hero",
+   "ledger",
+   "ruler",
+   "byok",
+   "closing",
+   "footer"
+  ],
+  "signature": "open policy mapped to the fix our tool wrote",
+  "waived": [
+   "8",
+   "44c",
+   "79",
+   "85"
+  ],
+  "prompt": "security check service for founders who built their app with AI tools",
+  "date": "2026-12-20"
+ }
+]

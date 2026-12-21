@@ -14,6 +14,11 @@ clients/
 # Real outreach and evidence logs (contain real people's names)
 tracking/
 
+# Generated reports and app data (users, reports, uploads, secret key)
+app/reports/
+app/data/
+app/frontend/dist/
+
 # Python
 __pycache__/
 .venv/
