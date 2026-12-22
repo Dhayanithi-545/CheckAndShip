@@ -14,7 +14,7 @@
 import { useRef } from "react";
 import AsciiField from "../components/AsciiField.jsx";
 import { Icon, Logo } from "../components/ui.jsx";
-import { InkFilter, Pattern, Route, Scribble, Stamp, Tick, useReveal } from "../components/Texture.jsx";
+import { InkFilter, Route, Scribble, Stamp, Thread, Tick, useReveal } from "../components/Texture.jsx";
 import "../styles/landing.css";
 
 const FACTS = [
@@ -122,7 +122,6 @@ export default function Landing({ user }) {
   return (
     <div className="landing" ref={root}>
       <InkFilter />
-      <Pattern />
       <header className="site-nav container">
         <Logo />
         <nav className="site-links" aria-label="Sections">
@@ -144,6 +143,7 @@ export default function Landing({ user }) {
       </header>
 
       <section className="hero container">
+        <Thread start from="right" mark={0} />
         <div className="hero-copy">
           <h1>AI built it. <Scribble>Who checked the locks?</Scribble></h1>
           <p className="lead">Seven agents read your code, prove every problem, and write the fixes.</p>
@@ -156,6 +156,7 @@ export default function Landing({ user }) {
       </section>
 
       <section className="section container" data-reveal aria-labelledby="gap-title">
+        <Thread from="left" mark={1} />
         <Intro id="gap-title" before="Working is not the same as" mark="locked." lead="AI builders make apps that run. Nobody is paid to check who else can get in." />
         <div className="facts">
           {FACTS.map((f) => (
@@ -172,6 +173,7 @@ export default function Landing({ user }) {
       </section>
 
       <section className="section container" data-reveal aria-labelledby="miss-title">
+        <Thread from="right" mark={2} />
         <Intro id="miss-title" before="Five holes AI leaves open." mark="Five answers back." lead="Built for apps from Lovable, Bolt, v0, Replit and Cursor, on Supabase, Firebase or your own server." />
         <div className="ledger2">
           <div className="ledger2-head"><span>What AI often ships</span><span>What you get back</span></div>
@@ -185,6 +187,7 @@ export default function Landing({ user }) {
       </section>
 
       <section className="section container" id="agents" data-reveal aria-labelledby="agents-title">
+        <Thread from="left" mark={3} />
         <Intro id="agents-title" before="Eight specialists." mark="One skeptic" after=" keeps them honest."
           lead="Five check your code at the same time. The verifier throws out anything it cannot prove." />
         <div className="tags">
@@ -200,6 +203,7 @@ export default function Landing({ user }) {
       </section>
 
       <section className="section container" id="how" data-reveal aria-labelledby="how-title">
+        <Thread from="right" mark={0} />
         <Intro id="how-title" before="Paste a link." mark="Watch. Fix." lead="Free while in beta. No card, no setup, a few minutes." />
         <div className="route-wrap">
           <Route />
@@ -216,6 +220,7 @@ export default function Landing({ user }) {
       </section>
 
       <section className="section container" id="proof" data-reveal aria-labelledby="proof-title">
+        <Thread from="left" mark={1} />
         <Intro id="proof-title" before="No black box." mark="Every move on the record."
           lead="Watch each agent open files and decide. Every finding quotes your real code." />
         <div className="proof-grid">
@@ -249,6 +254,7 @@ export default function Landing({ user }) {
       </section>
 
       <section className="section container" id="privacy" data-reveal aria-labelledby="privacy-title">
+        <Thread from="right" mark={2} />
         <Intro id="privacy-title" before="Your code is read," mark="never kept." lead="Rules written into the product, not promises on a page." />
         <ul className="privacy">
           {PRIVACY.map(([title, text], i) => (
@@ -258,6 +264,7 @@ export default function Landing({ user }) {
       </section>
 
       <section className="section container" data-reveal aria-labelledby="price-title">
+        <Thread from="left" mark={3} />
         <div className="price">
           <div>
             <h2 id="price-title"><Scribble>Free</Scribble> while in beta.</h2>
@@ -274,6 +281,7 @@ export default function Landing({ user }) {
       </section>
 
       <section className="section container" id="faq" data-reveal aria-labelledby="faq-title">
+        <Thread end from="right" />
         <div className="faq-wrap">
           <div className="faq-side">
             <h2 id="faq-title">Before you <Scribble>paste a link</Scribble></h2>

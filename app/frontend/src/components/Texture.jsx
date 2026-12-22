@@ -1,8 +1,8 @@
 // Check&Ship's own hand-made marks, drawn in SVG so they stay sharp and take colour from the tokens.
 // The idea: a shipping inspection. Stamps say "checked", tags hang on each agent, a dotted route
 // connects the steps, a pen underlines what matters, and a faint pattern of our mark (two cells and the
-// wall between them), ticks and route dots sits behind the page.
-import { useEffect, useRef } from "react";
+// wall between them), ticks and crate corners marks each turn of the route through the sections.
+import { useEffect } from "react";
 
 // Render <InkFilter /> once per page; the other marks refer to its filters by id.
 export function InkFilter() {
@@ -21,29 +21,31 @@ export function InkFilter() {
   );
 }
 
-// The background pattern. Two layers of the same tile: a faint one everywhere, and a stronger one
-// seen only through a soft lens that follows the pointer. Both drift very slowly (transform only),
-// and stand still for visitors who prefer reduced motion. Purely decorative.
-export function Pattern() {
-  const lens = useRef(null);
-  useEffect(() => {
-    const el = lens.current;
-    if (!el || !window.matchMedia("(pointer: fine)").matches) return;
-    let frame = 0;
-    const move = (e) => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        el.style.setProperty("--mx", `${e.clientX}px`);
-        el.style.setProperty("--my", `${e.clientY}px`);
-      });
-    };
-    window.addEventListener("pointermove", move, { passive: true });
-    return () => { cancelAnimationFrame(frame); window.removeEventListener("pointermove", move); };
-  }, []);
+// The inspection route: one dashed line that runs through the background of every section.
+// In a section it runs down one side margin; in the gap below it curves across to the other side,
+// where the next section picks it up. Each crossing carries a small Check&Ship mark. It stays in the
+// margins and gaps, never behind text. Put one inside each section, alternating `from`.
+//   start: the hero (only the crossing, starting at a dot)   end: the last one (lands in the centre)
+const MOTIFS = [
+  // a tick in a circle
+  <g key="t"><circle cx="18" cy="18" r="13" /><path d="M11 18.5 l4.5 4.5 l9 -10" /></g>,
+  // our mark: two cells and the wall between them
+  <g key="m" className="motif-fill"><rect x="7" y="13" width="8" height="10" /><rect x="17" y="9" width="2" height="18" /><rect x="21" y="13" width="8" height="10" /></g>,
+  // a stamp ring
+  <g key="r"><circle cx="18" cy="18" r="13" /><circle cx="18" cy="18" r="8" /><circle cx="18" cy="18" r="2" className="motif-fill" /></g>,
+  // a crate corner (shipping)
+  <g key="c"><rect x="7" y="7" width="22" height="22" rx="2" /><path d="M7 15 h22 M15 7 v22" /></g>,
+];
+
+export function Thread({ from = "left", start = false, end = false, mark = 0 }) {
+  const path = end ? (from === "left" ? "M0 0 C 0 60, 50 40, 50 100" : "M100 0 C 100 60, 50 40, 50 100")
+    : from === "left" ? "M0 0 C 0 55, 100 45, 100 100" : "M100 0 C 100 55, 0 45, 0 100";
   return (
-    <div className="pattern" aria-hidden="true">
-      <div className="pattern-layer"><div className="pattern-tile" /></div>
-      <div className="pattern-layer pattern-lens" ref={lens}><div className="pattern-tile" /></div>
+    <div className={`thread thread-from-${from} ${start ? "thread-start" : ""} ${end ? "thread-end" : ""}`} aria-hidden="true">
+      {!start && <span className="thread-v" />}
+      <svg className="thread-x" viewBox="0 0 100 100" preserveAspectRatio="none"><path d={path} /></svg>
+      {start && <span className="thread-dot" />}
+      {!end && <svg className="thread-mark" viewBox="0 0 36 36">{MOTIFS[mark % MOTIFS.length]}</svg>}
     </div>
   );
 }
