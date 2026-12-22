@@ -1,60 +1,66 @@
-"""Check&Ship entry point.
+"""Check&Ship entry point. Run it with the project's virtual environment:
 
-  python app/backend/main.py serve [--host 0.0.0.0] [--port 8000]   run the SaaS (API + React app)
-  python app/backend/main.py check <code-folder>                     owner tool: checks + report files
-  python app/backend/main.py fix <code-folder> [--apply]             owner tool: fix on a copy, re-check
-  python app/backend/main.py live <scope.json> [--folder X]          owner tool: two-user test (signed scope)
+  .venv\\Scripts\\python app\\backend\\main.py serve                 run the API (Windows)
+  .venv/bin/python app/backend/main.py serve                       run the API (Linux/macOS)
+  ... main.py check <code-folder> [--name X]                       owner tool: rule checks + report files
+  ... main.py fix <code-folder> [--name X] [--apply]               owner tool: fix on a copy, re-check
+  ... main.py live <scope.json> [--folder X]                       owner tool: two-user test (signed scope)
+
+Settings come from app/backend/.env (see .env.example) or real environment variables.
 """
 import argparse
-import os
-import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
-import audit
-import live_test
-import report
-import server
-
-BACKEND_DIR = Path(__file__).resolve().parent
-APP_DIR = BACKEND_DIR.parent
-
-
-def load_env():
-    """Read KEY=value lines from app/backend/.env (with legacy fallbacks); real env vars win."""
-    for path in (BACKEND_DIR / ".env", APP_DIR / ".env", APP_DIR.parent / ".env"):
-        if path.is_file():
-            for line in path.read_text(encoding="utf-8").splitlines():
-                if "=" in line and not line.lstrip().startswith("#"):
-                    key, value = line.split("=", 1)
-                    os.environ.setdefault(key.strip(), value.strip().strip('"'))
+import config
+import logs
+from logs import log
 
 
 def safe_name(name, folder):
+    import re
     return re.sub(r"[^\w-]", "-", name or Path(folder).resolve().name)[:60]
 
 
 def do_check(folder, name=None):
-    result = audit.run_static(folder)
-    result["name"] = safe_name(name, folder)
+    import report
+    from checks import run_rules
+    rules = run_rules(folder)
+    result = cli_result(rules, safe_name(name, folder), folder)
     result["report_folder"] = str(report.save(result))
     return result
 
 
+def cli_result(rules, name, label):
+    import report
+    findings = rules["findings"]
+    stack = rules["stack"]
+    return {"name": name, "intake": {"app_folder": str(label), "platform": stack["platform"], "backend": stack["backend"],
+                                     "files_scanned": stack["files_scanned"]},
+            "findings": findings, "headline": report.headline(findings, False), "retested": False}
+
+
 def do_fix(folder, name=None, apply=False):
     """Fix on a COPY of the code, re-check the copy, and report. --apply also commits the fix to a new git branch."""
+    import report
+    from checks import run_rules
+    from checks.common import SKIP_DIRS
+    from checks.fixes import compare, write_fix
     name = safe_name(name, folder)
     copy = report.REPORTS_DIR / name / "fixed-code"
     shutil.rmtree(copy, ignore_errors=True)
-    shutil.copytree(folder, copy, ignore=shutil.ignore_patterns(*audit.SKIP_DIRS))
-    result = audit.fix_and_recheck(copy)
-    result["name"] = name
-    if result["fix_file"]:
-        result["fix_file"] = str(copy / "supabase" / "migrations" / result["fix_file"])
+    shutil.copytree(folder, copy, ignore=shutil.ignore_patterns(*SKIP_DIRS))
+    before = run_rules(copy)
+    fix = write_fix(copy)
+    result = cli_result(before, name, folder)
+    if fix:
+        compare(result["findings"], {f["id"] for f in run_rules(copy)["findings"]})
+        result.update(retested=True, fix_file=str(fix), fix_sql=fix.read_text(encoding="utf-8"),
+                      headline=report.headline(result["findings"], True))
         if apply:
-            result["git"] = commit_fix(Path(folder), Path(result["fix_file"]))
+            result["git"] = commit_fix(Path(folder), fix)
     result["report_folder"] = str(report.save(result))
     return result
 
@@ -75,17 +81,22 @@ def commit_fix(repo, fix_file):
 
 
 def do_live(scope_path, folder=None, name=None):
+    import live_test
+    import report
+    from checks import run_rules
     scope = live_test.load_scope(scope_path)
-    live = live_test.run_two_user_test(scope, live_test.credentials_from_env())
-    result = audit.run_static(folder) if folder else {"intake": {"platform": "unknown", "backend": "Supabase"}, "findings": []}
+    live = live_test.run_two_user_test(scope, live_test.credentials_from_scope(scope))
+    base = run_rules(folder) if folder else {"stack": {"platform": "unknown", "backend": "Supabase", "files_scanned": 0},
+                                             "findings": []}
+    result = cli_result(base, safe_name(name or live["client"], folder or "live"), folder or scope["project_url"])
     result["findings"] = live["findings"] + result["findings"]
-    result.update(name=safe_name(name or live["client"], folder or "live"), live=live)
+    result["live"] = live
     result["report_folder"] = str(report.save(result))
     return result
 
 
 def print_summary(result):
-    print(report.headline(result["findings"], result.get("retested", False)))
+    print(result["headline"])
     for f in result["findings"]:
         status = f"  [{f['status']}]" if result.get("retested") else ""
         print(f"  {f['severity'].upper():9}{f['title']}{status}")
@@ -94,14 +105,42 @@ def print_summary(result):
     print("Report:", result["report_folder"])
 
 
+def serve(host, port):
+    s = config.settings
+    logs.setup(s.log_level, config.DATA_DIR / "logs")
+    log("app").info("starting Check&Ship (Python %s)", sys.version.split()[0])
+    for key, value in s.summary().items():
+        log("app").info("  %-17s %s", key, value)
+    problems = config.check_startup(s)
+    if problems:
+        for p in problems:
+            log("app").error(p)
+        sys.exit("Stopped: fix the settings above and start again.")
+    try:
+        from db import get_store
+        get_store()
+    except Exception as error:
+        text = f"{type(error).__name__}: {error}"
+        log("app").error("cannot open the database: %s", logs.mask(text)[:300])
+        if "TLSV1_ALERT_INTERNAL_ERROR" in text or "SSL handshake failed" in text:
+            log("app").error("MongoDB Atlas answers like this when this computer's IP address is not allowed. "
+                             "Open Atlas > Security > Network Access and add your current IP (or 0.0.0.0/0 for testing).")
+        sys.exit("Stopped: the database is not reachable. Check MONGO_URI (and that your IP is allowed in "
+                 "MongoDB Atlas > Network Access), or leave MONGO_URI empty to use the local JSON store.")
+    import jobs
+    import server
+    jobs.recover()
+    server.serve(host, port)
+
+
 def main():
-    load_env()
+    s = config.settings
     parser = argparse.ArgumentParser(description="Check&Ship launch safety check")
     sub = parser.add_subparsers(dest="command", required=True)
-    p = sub.add_parser("serve", help="run the web app")
-    p.add_argument("--host", default=os.environ.get("HOST", "127.0.0.1"))
-    p.add_argument("--port", type=int, default=int(os.environ.get("PORT", 8000)))
-    p = sub.add_parser("check", help="static checks + report")
+    p = sub.add_parser("serve", help="run the web API")
+    p.add_argument("--host", default=s.host)
+    p.add_argument("--port", type=int, default=s.port)
+    p = sub.add_parser("check", help="rule checks + report")
     p.add_argument("folder"); p.add_argument("--name")
     p = sub.add_parser("fix", help="write fix, re-check on a copy, report")
     p.add_argument("folder"); p.add_argument("--name"); p.add_argument("--apply", action="store_true")
@@ -110,8 +149,7 @@ def main():
     args = parser.parse_args()
     try:
         if args.command == "serve":
-            server.serve(args.host, args.port, secure_cookie=os.environ.get("COOKIE_SECURE") == "true",
-                         trust_proxy=os.environ.get("TRUST_PROXY") == "true")
+            serve(args.host, args.port)
         elif args.command == "check":
             print_summary(do_check(args.folder, args.name))
         elif args.command == "fix":

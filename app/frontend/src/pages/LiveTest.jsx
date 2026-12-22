@@ -1,7 +1,9 @@
 // The two-user test on a staging Supabase project the user owns.
 // Step 1 proves ownership (a one-line SQL function), step 2 runs the test.
 import { useState } from "react";
-import { aiSettings, api, go } from "../api.js";
+import { api } from "../lib/api.js";
+import { aiSettings } from "../lib/aiSettings.js";
+import { go } from "../lib/router.js";
 import { Alert, Button, CopyButton, Field, Icon, PageHeader } from "../components/ui.jsx";
 
 const emptyUser = { email: "", password: "" };

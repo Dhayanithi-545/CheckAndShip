@@ -1,6 +1,8 @@
 // AI settings: the user pastes their own key; we detect whose key it is and list its models.
 import { useEffect, useState } from "react";
-import { aiSettings, api, go } from "../api.js";
+import { api } from "../lib/api.js";
+import { aiSettings } from "../lib/aiSettings.js";
+import { go } from "../lib/router.js";
 import { Alert, Button, Field, Icon, PageHeader } from "../components/ui.jsx";
 
 export default function Settings() {

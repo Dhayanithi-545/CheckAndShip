@@ -1,6 +1,6 @@
 // Log in and sign up (one page, two modes).
 import { useState } from "react";
-import { api } from "../api.js";
+import { api } from "../lib/api.js";
 import AsciiField from "../components/AsciiField.jsx";
 import { Alert, Button, Field, Icon, Logo } from "../components/ui.jsx";
 

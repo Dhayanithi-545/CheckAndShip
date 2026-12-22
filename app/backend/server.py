@@ -1,60 +1,59 @@
-"""The web API for the Check&Ship SaaS, plus serving the built React app (frontend/dist).
+"""The web API for Check&Ship, plus serving the built React app (frontend/dist) when present.
 
-Public:   POST /api/auth/signup | /api/auth/login | /api/auth/logout,  GET /api/auth/me
+Public:   POST /api/auth/signup | /api/auth/login | /api/auth/logout,  GET /api/auth/me,  GET /api/health
 Logged in (session cookie):
-  POST /api/ai/models        check a user's AI key, return provider + models
-  POST /api/uploads          raw .zip body -> {upload_id}
-  POST /api/scans            run checks (+ fix) on an upload or a public GitHub repo
-  POST /api/live/verify-sql  SQL the user runs to prove they own a Supabase project
-  POST /api/live             two-user test on that (staging) project
+  GET  /api/ai/status          is the free AI available
+  POST /api/ai/models          check a user's AI key, return provider + models
+  POST /api/uploads            raw .zip body -> {upload_id}
+  POST /api/scans              start a scan (zip upload or public GitHub repo) -> 202 {scan}
+  GET  /api/scans              my recent scans
+  GET  /api/scans/<id>         progress of one scan (the page polls this every 2 s)
+  GET  /api/scans/<id>/trace   what the agents saw and did (?after=<seq> for new events only)
+  POST /api/live/verify-sql    SQL the user runs to prove they own a Supabase project
+  POST /api/live               two-user test on that (staging) project
   GET  /api/reports, GET/DELETE /api/reports/<id>, GET /api/reports/<id>/<file>
 
-Safety: users can only see their own reports; code is unpacked to a temp folder and deleted
-after the scan; live tests only reach https://<ref>.supabase.co after an ownership check.
+Safety: users only ever see their own scans, traces and reports; code is unpacked to a temp
+folder and deleted after the scan; live tests only reach https://<ref>.supabase.co after an
+ownership check. Request bodies are never logged (they can hold passwords and keys).
 """
 import json
-import os
 import re
-import shutil
-import tempfile
 import time
 import traceback
-import urllib.error
-import urllib.request
 import uuid
-import zipfile
 from datetime import date, datetime, timezone
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 import ai
-import audit
 import auth
+import jobs
 import live_test
 import report
-from db import DATA_DIR, get_store
+from agents import graph, trace
+from checks.common import SEVERITIES
+from checks.intake import MAX_ZIP, IntakeError, parse_github_url
+from config import DATA_DIR, DIST_DIR, settings
+from db import get_store
+from logs import log
 
-DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
 UPLOADS = DATA_DIR / "uploads"
-MAX_ZIP = 30 * 1024 * 1024          # 30 MB compressed
-MAX_UNZIPPED = 300 * 1024 * 1024    # 300 MB unpacked
 MAX_JSON = 1024 * 1024
 LIMITS = {"scan": 20, "live": 5, "upload": 30, "auth": 30}   # per user (auth: per IP) per hour
-# Browser security headers. CSP: only our own scripts run; fonts from Google Fonts; no framing.
 SECURITY_HEADERS = {
     "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; "
                                "font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; "
                                "frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
-    "Referrer-Policy": "same-origin",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
     "Cross-Origin-Opener-Policy": "same-origin",
 }
 REPORT_CSP = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"   # report.html: no scripts at all
 SUPABASE_URL = re.compile(r"^https://([a-z0-9-]{8,40})\.supabase\.co/?$")
-GITHUB_URL = re.compile(r"^https://github\.com/([\w.-]+)/([\w.-]+?)(?:\.git)?/?$")
 COOKIE = "csh_session"
 _usage = {}   # (user_id, kind) -> [timestamps]
 
@@ -74,94 +73,59 @@ def rate_limit(who, kind):
     _usage[(who, kind)] = recent + [now]
 
 
-# ---------- getting the code ----------
+# ---------- scans ----------
 
-def unzip_safely(zip_path, dest):
-    """Unpack a zip, refusing tricks: paths that escape the folder, zip bombs, huge file counts."""
-    too_big = ApiError(400, "The zip is too big when unpacked. Leave out node_modules and build folders.")
-    written = 0
-    with zipfile.ZipFile(zip_path) as z:
-        infos = z.infolist()
-        if len(infos) > 20000 or sum(i.file_size for i in infos) > MAX_UNZIPPED:
-            raise too_big
-        for info in infos:
-            target = (dest / info.filename).resolve()
-            if not target.is_relative_to(dest.resolve()):
-                raise ApiError(400, "The zip contains unsafe paths.")
-            if info.is_dir() or audit.SKIP_DIRS & set(Path(info.filename).parts):
-                continue
-            target.parent.mkdir(parents=True, exist_ok=True)
-            with z.open(info) as src, open(target, "wb") as out:
-                while chunk := src.read(1024 * 1024):   # count real bytes: never trust sizes the zip claims
-                    written += len(chunk)
-                    if written > MAX_UNZIPPED:
-                        raise too_big
-                    out.write(chunk)
-    entries = [p for p in dest.iterdir()]
-    return entries[0] if len(entries) == 1 and entries[0].is_dir() else dest   # GitHub zips have one top folder
-
-
-def download_github(url, zip_path):
-    m = GITHUB_URL.match(url.strip())
-    if not m:
-        raise ApiError(400, "Use a link like https://github.com/owner/repo")
-    archive = f"https://codeload.github.com/{m.group(1)}/{m.group(2)}/zip/HEAD"
-    try:
-        with urllib.request.urlopen(archive, timeout=60) as response:
-            data = response.read(MAX_ZIP + 1)
-    except urllib.error.HTTPError:
-        raise ApiError(400, "Repo not found or private. For a private repo, upload a zip instead.") from None
-    if len(data) > MAX_ZIP:
-        raise ApiError(400, "The repo is bigger than 30 MB. Upload a zip without build folders instead.")
-    zip_path.write_bytes(data)
+def start_scan(user, body):
+    """Check the request, create the job, start it in the background. Returns the scan document."""
+    source = body.get("source") or {}
+    mode = "check" if body.get("mode") == "check" else "fix"
+    name = re.sub(r"[^\w .()-]", "", body.get("name") or "")[:60].strip()
+    if source.get("upload_id"):
+        upload_id = re.sub(r"[^a-f0-9]", "", str(source["upload_id"]))[:32]
+        zip_path = UPLOADS / user["id"] / f"{upload_id}.zip"
+        if not upload_id or not zip_path.is_file():
+            raise ApiError(400, "Upload not found. Please upload the zip again.")
+        src = {"kind": "zip", "zip_path": str(zip_path), "label": "uploaded zip"}
+        name = name or "Uploaded zip"
+    elif source.get("github_url"):
+        url = str(source["github_url"]).strip()
+        try:
+            owner, repo, ref, _ = parse_github_url(url)
+        except IntakeError as error:
+            raise ApiError(400, str(error)) from None
+        src = {"kind": "github", "url": url, "label": f"github.com/{owner}/{repo}"}
+        name = name or repo
+    else:
+        raise ApiError(400, "Upload a zip or give a GitHub link.")
+    rate_limit(user["id"], "scan")
+    scan = jobs.create_scan(user["id"], src["label"], src["kind"])
+    params = {"source": src, "mode": mode, "name": name, "ai": body.get("ai"),
+              "consent": bool(body.get("consent")), "consent_training": bool(body.get("consent_training"))}
+    log("api").info("scan %s queued source=%s mode=%s ai=%s consent=%s", scan["id"][:8], src["label"], mode,
+                    "own key" if (body.get("ai") or {}).get("key") else "free/none", params["consent"])
+    jobs.submit(scan, lambda s: graph.run_scan(s, params))
+    return public_scan(scan)
 
 
-# ---------- jobs ----------
+def public_scan(scan):
+    return {k: scan.get(k) for k in ("id", "status", "created", "source", "kind", "steps", "error", "report_id",
+                                     "started", "finished")}
 
-def save_report(user, result, name, ai_note):
+
+# ---------- live two-user test ----------
+
+def save_live_report(user, result, name, ai_note):
     result["name"] = re.sub(r"[^\w .-]", "", name or "Untitled check")[:60] or "Untitled check"
     result["date"] = date.today().isoformat()
     result["ai_note"] = ai_note
     result["actions"] = report.actions(result["findings"], result.get("fix_file"))
+    result["headline"] = report.headline(result["findings"], False)
     doc = {"id": uuid.uuid4().hex, "user_id": user["id"], "name": result["name"],
-           "created": datetime.now(timezone.utc).isoformat(),
-           "headline": report.headline(result["findings"], result.get("retested", False)),
-           "counts": {s: sum(f["severity"] == s for f in result["findings"]) for s in audit.SEVERITIES},
+           "created": datetime.now(timezone.utc).isoformat(), "headline": result["headline"],
+           "counts": {s: sum(f["severity"] == s for f in result["findings"]) for s in SEVERITIES},
            "result": result}
     get_store().insert("reports", doc)
     return doc
-
-
-def run_scan(user, body):
-    rate_limit(user["id"], "scan")
-    source, mode = body.get("source") or {}, body.get("mode", "check")
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    work = Path(tempfile.mkdtemp(dir=DATA_DIR))
-    upload = UPLOADS / user["id"] / f"{re.sub(r'[^a-f0-9]', '', str(source.get('upload_id', '')))}.zip"
-    try:
-        if source.get("upload_id"):
-            zip_path = upload
-            if not zip_path.is_file():
-                raise ApiError(400, "Upload not found. Please upload the zip again.")
-            label = "uploaded zip"
-        elif source.get("github_url"):
-            zip_path = work / "repo.zip"
-            download_github(source["github_url"], zip_path)
-            label = source["github_url"].strip()
-        else:
-            raise ApiError(400, "Upload a zip or give a GitHub link.")
-        (work / "code").mkdir()
-        try:
-            root = unzip_safely(zip_path, work / "code")
-        except zipfile.BadZipFile:
-            raise ApiError(400, "That file is not a valid zip.") from None
-        result = audit.fix_and_recheck(root) if mode == "fix" else audit.run_static(root)
-        result["intake"]["app_folder"] = label      # never show our server's folder names
-        note = ai.explain(result["findings"], body.get("ai"))
-        return save_report(user, result, body.get("name"), note)
-    finally:
-        shutil.rmtree(work, ignore_errors=True)     # we do not keep users' code
-        upload.unlink(missing_ok=True)
 
 
 def ownership_token(user, host):
@@ -200,14 +164,16 @@ def run_live(user, body):
     scope = {"client": user["email"], "project_url": url, "environment": "staging", "signed_by": user["email"],
              "signed_on": today, "valid_until": today, "tests": ["two-user"], "allowed_hosts": [host],
              "max_requests": 200, "tables": [{"name": t["name"], "owner_column": t["owner_column"]} for t in tables]}
+    log("api").info("two-user test start host=%s tables=%d", host, len(tables))
     try:
         live = live_test.run_two_user_test(scope, creds, ownership_token(user, url))
     except RuntimeError as error:
         raise ApiError(400, str(error)) from None
+    log("api").info("two-user test done host=%s requests=%d findings=%d", host, len(live["requests"]), len(live["findings"]))
     result = {"intake": {"app_folder": url, "platform": "unknown", "backend": "Supabase", "files_scanned": 0},
               "findings": live["findings"], "live": live}
     note = ai.explain(result["findings"], body.get("ai"))
-    return save_report(user, result, body.get("name") or f"Two-user test {host.split('.')[0]}", note)
+    return save_live_report(user, result, body.get("name") or f"Two-user test {host.split('.')[0]}", note)
 
 
 def get_report(user, report_id):
@@ -217,48 +183,37 @@ def get_report(user, report_id):
     return doc
 
 
-def allowed_origins():
-    """Allowed frontend origins from FRONTEND_URL (comma-separated, e.g. http://localhost:5173)."""
-    raw = os.environ.get("FRONTEND_URL", "")
-    return {o.strip().rstrip("/") for o in raw.split(",") if o.strip()}
-
-
-def cookie_samesite():
-    value = os.environ.get("COOKIE_SAMESITE", "Strict").strip().capitalize()
-    return value if value in ("Strict", "Lax", "None") else "Strict"
-
-
 # ---------- HTTP ----------
+
+def same_site(origin, host):
+    """True when the browser page and this API share one origin (or we are in dev, plain http)."""
+    return not origin or origin.split("://", 1)[-1] == host
+
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "CheckAndShip"
     sys_version = ""          # do not advertise the Python version
-    cookie_secure = False
-    trust_proxy = False
     timeout = 60              # drop connections that go silent (slow-client attacks)
 
     def log_message(self, fmt, *args):
-        pass   # keep the console quiet; never log request bodies (they can hold passwords and keys)
+        pass   # we write our own access log line in dispatch(); never log request bodies
 
     def cors_headers(self):
         origin = (self.headers.get("Origin") or "").rstrip("/")
-        if origin and origin in allowed_origins():
-            return {
-                "Access-Control-Allow-Origin": origin,
-                "Access-Control-Allow-Credentials": "true",
-                "Vary": "Origin",
-            }
+        if origin and origin in settings.frontend_urls:
+            return {"Access-Control-Allow-Origin": origin, "Access-Control-Allow-Credentials": "true", "Vary": "Origin"}
         return {}
 
     def reply(self, status, body, ctype="application/json", headers=None):
-        data = body if isinstance(body, bytes) else (json.dumps(body) if ctype == "application/json" else body).encode()
+        data = body if isinstance(body, bytes) else (json.dumps(body, default=str) if ctype == "application/json" else body).encode()
+        self.status = status
         self.send_response(status)
         self.send_header("Content-Type", f"{ctype}; charset=utf-8" if ctype.startswith(("text", "application/json")) else ctype)
         self.send_header("Content-Length", str(len(data)))
         cors = self.cors_headers() if self.path.startswith("/api/") else {}
         for key, value in {**SECURITY_HEADERS, **cors, **(headers or {})}.items():
             self.send_header(key, value)
-        if self.cookie_secure:
+        if settings.is_prod:
             self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
         if self.path.startswith("/api/"):
             self.send_header("Cache-Control", "no-store")   # never cache private data or reports
@@ -266,9 +221,13 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def session_cookie(self, token, max_age):
-        samesite = cookie_samesite()
-        secure = "; Secure" if (self.cookie_secure or samesite == "None") else ""
-        return {"Set-Cookie": f"{COOKIE}={token}; HttpOnly; SameSite={samesite}; Path=/; Max-Age={max_age}{secure}"}
+        """dev (http): SameSite=Lax. prod: Secure always; SameSite=None when the frontend is on another origin."""
+        origin = (self.headers.get("Origin") or "").rstrip("/")
+        if settings.is_prod:
+            flags = "SameSite=Lax; Secure" if same_site(origin, self.headers.get("Host")) else "SameSite=None; Secure"
+        else:
+            flags = "SameSite=Lax"
+        return {"Set-Cookie": f"{COOKIE}={token}; HttpOnly; {flags}; Path=/; Max-Age={max_age}"}
 
     def session_token(self):
         cookie = SimpleCookie(self.headers.get("Cookie", ""))
@@ -278,6 +237,7 @@ class Handler(BaseHTTPRequestHandler):
         user = auth.get_user(auth.read_token(self.session_token()))
         if not user:
             raise ApiError(401, "Please log in.")
+        self.user_id = user["id"]
         return user
 
     def body_length(self, limit):
@@ -304,22 +264,20 @@ class Handler(BaseHTTPRequestHandler):
     def check_same_origin(self):
         """Block cross-site requests (CSRF) unless Origin matches Host or FRONTEND_URL."""
         origin = (self.headers.get("Origin") or "").rstrip("/")
-        if not origin:
-            return
-        same_host = origin.split("://", 1)[-1] == self.headers.get("Host")
-        if not same_host and origin not in allowed_origins():
+        if origin and not same_site(origin, self.headers.get("Host")) and origin not in settings.frontend_urls:
             raise ApiError(403, "Cross-site requests are not allowed.")
 
     def client_ip(self):
-        # Behind a reverse proxy, set TRUST_PROXY=true so the real visitor IP is used for rate limits.
-        if self.trust_proxy and self.headers.get("X-Forwarded-For"):
+        # In prod we sit behind the host's proxy (Render, Railway, Fly...): the first X-Forwarded-For is the visitor.
+        if settings.is_prod and self.headers.get("X-Forwarded-For"):
             return self.headers["X-Forwarded-For"].split(",")[0].strip()
         return self.client_address[0]
 
-    def handle_api(self, method):
-        path = self.path.split("?")[0]
+    def handle_api(self, method, path, query):
         if method in ("POST", "DELETE"):
             self.check_same_origin()
+        if method == "GET" and path == "/api/health":
+            return self.reply(200, {"ok": True, "env": settings.app_env})
         if method == "POST" and path in ("/api/auth/signup", "/api/auth/login"):
             rate_limit(self.client_ip(), "auth")
             body = self.json_body()
@@ -327,6 +285,7 @@ class Handler(BaseHTTPRequestHandler):
                 user = auth.signup(body.get("email"), body.get("password"), body.get("accept_terms"))
             else:
                 user = auth.login(body.get("email"), body.get("password"))
+            self.user_id = user["id"]
             return self.reply(200, user, headers=self.session_cookie(auth.make_token(user["id"]), auth.SESSION_SECONDS))
         if method == "POST" and path == "/api/auth/logout":
             auth.end_session(self.session_token())
@@ -366,15 +325,29 @@ class Handler(BaseHTTPRequestHandler):
                 if time.time() - old.stat().st_mtime > 3600:
                     old.unlink(missing_ok=True)
             (folder / f"{upload_id}.zip").write_bytes(self.rfile.read(length))
+            log("api").info("upload saved %.1fMB", length / 1e6)
             return self.reply(200, {"upload_id": upload_id})
         if method == "POST" and path == "/api/scans":
-            return self.reply(200, run_scan(user, self.json_body()))
+            return self.reply(202, start_scan(user, self.json_body()))
+        if method == "GET" and path == "/api/scans":
+            fields = ["id", "status", "created", "source", "report_id", "error"]
+            return self.reply(200, get_store().find("scans", {"user_id": user["id"]}, fields)[:30])
+        if m := re.fullmatch(r"/api/scans/([a-f0-9]{32})", path):
+            scan = jobs.get_scan(m.group(1), user["id"])
+            if not scan:
+                raise ApiError(404, "Scan not found.")
+            return self.reply(200, public_scan(scan))
+        if m := re.fullmatch(r"/api/scans/([a-f0-9]{32})/trace", path):
+            if not jobs.get_scan(m.group(1), user["id"]):
+                raise ApiError(404, "Scan not found.")
+            after = int((query.get("after") or ["0"])[0] or 0) if (query.get("after") or ["0"])[0].isdigit() else 0
+            return self.reply(200, {"events": trace.read_events(m.group(1), after)})
         if method == "POST" and path == "/api/live/verify-sql":
             return self.reply(200, verify_sql(user, self.json_body()))
         if method == "POST" and path == "/api/live":
             return self.reply(200, run_live(user, self.json_body()))
         if method == "GET" and path == "/api/reports":
-            fields = ["id", "name", "created", "headline", "counts"]
+            fields = ["id", "name", "created", "headline", "counts", "scan_id"]
             return self.reply(200, get_store().find("reports", {"user_id": user["id"]}, fields))
         if m := re.fullmatch(r"/api/reports/([a-f0-9]{32})", path):
             if method == "DELETE":
@@ -392,29 +365,37 @@ class Handler(BaseHTTPRequestHandler):
         raise ApiError(404, "Not found.")
 
     def serve_frontend(self):
-        """Serve the built React app. Unknown paths get index.html so client-side pages work."""
-        if not DIST.is_dir():
-            return self.reply(200, "Frontend not built yet. Run: cd app/frontend && npm install && npm run build "
-                                   "(or use `npm run dev` while developing).", "text/plain")
-        target = (DIST / self.path.split("?")[0].lstrip("/")).resolve()
-        if not target.is_relative_to(DIST.resolve()) or not target.is_file():
-            target = DIST / "index.html"
+        """Serve the built React app (single-server deploys). Unknown paths get index.html."""
+        if not DIST_DIR.is_dir():
+            return self.reply(200, "Check&Ship API is running. The frontend is not built here: run it with "
+                                   "`npm run dev` in app/frontend, or build it with `npm run build`.", "text/plain")
+        target = (DIST_DIR / self.path.split("?")[0].lstrip("/")).resolve()
+        if not target.is_relative_to(DIST_DIR.resolve()) or not target.is_file():
+            target = DIST_DIR / "index.html"
         types = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml",
                  ".png": "image/png", ".ico": "image/x-icon", ".json": "application/json", ".woff2": "font/woff2"}
         self.reply(200, target.read_bytes(), types.get(target.suffix, "application/octet-stream"))
 
     def dispatch(self, method):
-        if not self.path.startswith("/api/"):
+        started = time.time()
+        self.status, self.user_id = 0, ""
+        url = urlparse(self.path)
+        if not url.path.startswith("/api/"):
             return self.serve_frontend() if method == "GET" else self.reply(404, {"error": "Not found."})
         try:
-            self.handle_api(method)
+            self.handle_api(method, url.path, parse_qs(url.query))
         except ApiError as error:
             self.reply(error.status, {"error": str(error)})
-        except (auth.AuthError, ai.AIError, PermissionError, FileNotFoundError) as error:
+        except (auth.AuthError, ai.AIError, IntakeError, PermissionError) as error:
             self.reply(400, {"error": str(error)})
-        except Exception:   # a bug: show it in the server console, but never leak details to the user
-            traceback.print_exc()
+        except Exception:   # a bug: full details in the log, never leaked to the user
+            log("api").error("%s %s crashed:\n%s", method, url.path, traceback.format_exc())
             self.reply(500, {"error": "Something went wrong on our side. Please try again."})
+        finally:
+            quiet = method == "GET" and re.search(r"/api/scans/[a-f0-9]{32}(/trace)?$", url.path) and self.status == 200
+            (log("api").debug if quiet else log("api").info)(
+                "%s %s %s %dms%s", method, url.path, self.status, (time.time() - started) * 1000,
+                f" user={self.user_id[:8]}" if self.user_id else "")
 
     def do_GET(self):
         self.dispatch("GET")
@@ -429,23 +410,21 @@ class Handler(BaseHTTPRequestHandler):
         if not self.path.startswith("/api/"):
             return self.reply(404, {"error": "Not found."})
         origin = (self.headers.get("Origin") or "").rstrip("/")
-        if origin and origin not in allowed_origins():
+        if origin and origin not in settings.frontend_urls:
             return self.reply(403, {"error": "Cross-site requests are not allowed."})
         self.send_response(204)
-        for key, value in {
-            **SECURITY_HEADERS,
-            **self.cors_headers(),
-            "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-            "Access-Control-Allow-Headers": "Content-Type",
-            "Access-Control-Max-Age": "600",
-        }.items():
+        for key, value in {**SECURITY_HEADERS, **self.cors_headers(), "Content-Length": "0",
+                           "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+                           "Access-Control-Allow-Headers": "Content-Type", "Access-Control-Max-Age": "600"}.items():
             self.send_header(key, value)
         self.end_headers()
 
 
-def serve(host="127.0.0.1", port=8000, secure_cookie=False, trust_proxy=False):
-    Handler.cookie_secure = secure_cookie
-    Handler.trust_proxy = trust_proxy
+def serve(host, port):
     server = ThreadingHTTPServer((host, port), Handler)
-    print(f"Check&Ship running on http://{host}:{port}   (Ctrl+C to stop)")
-    server.serve_forever()
+    server.daemon_threads = True
+    log("app").info("Check&Ship API on http://%s:%s  (Ctrl+C to stop)", host, port)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        log("app").info("stopped")

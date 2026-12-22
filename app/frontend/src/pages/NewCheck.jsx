@@ -1,6 +1,9 @@
-// Start a check: upload a zip or give a public GitHub link, choose "check" or "check + fix".
+// Start a check: upload a zip or give a public GitHub link, choose "check" or "check + fix",
+// and say whether the AI agents may read the code. The scan then runs in the background (see Scan.jsx).
 import { useEffect, useRef, useState } from "react";
-import { aiSettings, api, go } from "../api.js";
+import { api } from "../lib/api.js";
+import { aiSettings } from "../lib/aiSettings.js";
+import { go } from "../lib/router.js";
 import { Alert, Button, Field, Icon, PageHeader } from "../components/ui.jsx";
 
 const MAX_MB = 30;
@@ -11,6 +14,8 @@ export default function NewCheck() {
   const [github, setGithub] = useState("");
   const [name, setName] = useState("");
   const [mode, setMode] = useState("fix");
+  const [consent, setConsent] = useState(true);
+  const [consentTraining, setConsentTraining] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
@@ -45,12 +50,13 @@ export default function NewCheck() {
         if (!github.trim()) return setError("Paste a GitHub link first.");
         body = { source: { github_url: github.trim() } };
       }
-      setStatus(mode === "fix" ? "Checking, writing fixes and re-checking…" : "Running the checks…");
-      const doc = await api("/scans", {
+      setStatus("Starting the agents…");
+      const scan = await api("/scans", {
         method: "POST",
-        body: { ...body, mode, name: name || github.split("/").pop() || "My app", ai: ai?.key ? ai : null },
+        body: { ...body, mode, name: name || github.split("/").pop() || "My app", ai: ai?.key ? ai : null,
+                consent, consent_training: consentTraining },
       });
-      go(`/app/reports/${doc.id}`);
+      go(`/app/scans/${scan.id}`);
     } catch (err) {
       setError(err.message);
       setStatus("");
@@ -59,7 +65,8 @@ export default function NewCheck() {
 
   return (
     <div className="page">
-      <PageHeader title="New check" subtitle="Check your app's code for open database rules, leaked keys and risky server code." />
+      <PageHeader title="New check"
+        subtitle="Seven agents check your code: secrets, access rules, server security, packages and code health. Then a skeptic agent re-checks every finding." />
 
       <form className="card form-card" onSubmit={run}>
         <div className="segmented" role="tablist">
@@ -127,15 +134,33 @@ export default function NewCheck() {
         <div className="ai-strip">
           <Icon name="sparkle" size={16} />
           {ai?.key ? (
-            <span>Plain-English explanations by <b>{ai.providerName}</b>, using {ai.model}.</span>
+            <span>AI agents run on <b>{ai.providerName}</b>, using {ai.model}.</span>
           ) : freeAi?.available ? (
-            <span>Plain-English explanations by our free AI (<b>{freeAi.provider}</b>, {freeAi.model}).{" "}
+            <span>AI agents run on our free AI (<b>{freeAi.provider}</b>, {freeAi.model}).{" "}
               <a href="#/app/settings">Use your own key</a></span>
           ) : freeAi ? (
-            <span>AI explanations are off: no key in your settings and the free AI isn’t set up on this server.{" "}
-              <a href="#/app/settings">Add your key</a> (free keys work).</span>
+            <span>AI agents are off: no key in your settings and the free AI isn’t set up on this server. The rule
+              checks still run. <a href="#/app/settings">Add your key</a> (free keys work).</span>
           ) : (
             <span>Checking AI…</span>
+          )}
+        </div>
+
+        <div className="consent">
+          <label className="check">
+            <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+            <span><b>Let the AI agents read my code.</b> They read files to find problems rules cannot see, and every
+              finding must quote real lines.</span>
+          </label>
+          <span className="muted">
+            Keys and passwords are masked before any AI sees them. Your code is deleted after the check.
+            Untick to run the rule checks only.
+          </span>
+          {consent && ai?.mayTrain && (
+            <label className="check">
+              <input type="checkbox" checked={consentTraining} onChange={(e) => setConsentTraining(e.target.checked)} />
+              <span>{ai.providerName} may use what it receives to train its models. I accept that for this check.</span>
+            </label>
           )}
         </div>
 

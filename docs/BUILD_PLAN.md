@@ -1,5 +1,8 @@
 # Build plan — Check&Ship app
 
+> **Superseded on 2026-12-22.** The app is now a LangGraph agent team. See `docs/AGENTS.md` (how it works), `docs/FILE_MAP.md` (files) and `app/README.md` (how to run). This file is kept as history.
+
+
 Date: 2026-12-20. Dhayanithi asked to build all phases in one go with **as few files as possible**.
 
 ## What the app does

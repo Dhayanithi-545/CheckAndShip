@@ -17,7 +17,8 @@ import time
 import uuid
 from datetime import datetime, timezone
 
-from db import DATA_DIR, get_store
+import config
+from db import get_store
 
 SESSION_SECONDS = 7 * 24 * 3600
 ITERATIONS = 600_000
@@ -31,11 +32,11 @@ class AuthError(Exception):
 
 def secret_key():
     """SECRET_KEY from .env, or a random one saved once in app/data/secret.key (owner-only file)."""
-    if key := os.environ.get("SECRET_KEY"):
+    if key := config.settings.secret_key:
         return key.encode()
-    path = DATA_DIR / "secret.key"
+    path = config.DATA_DIR / "secret.key"
     if not path.exists():
-        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        config.DATA_DIR.mkdir(parents=True, exist_ok=True)
         path.write_text(secrets.token_hex(32), encoding="utf-8")
         try:
             os.chmod(path, 0o600)   # on Linux: only our user can read it (no effect on Windows)

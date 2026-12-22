@@ -6,32 +6,35 @@
   --text-section: clamp(2rem, 2.5vw + 1rem, 3.5rem); --text-title: clamp(1.25rem, 0.75vw + 0.875rem, 1.625rem); --text-lead: clamp(1.125rem, 0.35vw + 1rem, 1.375rem);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.7, 0, 0.84, 0); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
-  --color-error: oklch(52% 0.19 27); --color-success: oklch(50% 0.12 150);
+  --color-error: oklch(44% 0.17 15); --color-success: oklch(50% 0.12 150);
   --container: 1440px; --gutter: 64px; --gap-columns: 32px; --section-gap-s: 120px; --section-gap: 144px; --section-gap-l: 176px;
   --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
   --color-paper: oklch(98.6% 0.005 250); --color-paper-2: oklch(96.2% 0.008 252); --color-paper-3: oklch(93% 0.011 252);
   --color-ink: oklch(21% 0.028 262); --color-ink-2: oklch(36% 0.022 260); --color-muted: oklch(50% 0.018 258);
   --color-rule: oklch(90% 0.009 252); --color-rule-2: oklch(83% 0.012 252);
   --color-graphite: oklch(21% 0.024 262); --color-graphite-2: oklch(26.5% 0.026 262); --color-graphite-ink: oklch(93% 0.010 250); --color-graphite-muted: oklch(69% 0.022 256);
-  /* brand signal: Check&Ship teal (hue 185) in place of Cobalt's blue; neutrals stay Cobalt's cool slate */
-  --color-accent: oklch(52% 0.1 186); --color-accent-2: oklch(80% 0.1 182); --color-accent-wash: oklch(95.5% 0.025 185); --color-accent-ink: oklch(98.6% 0.005 250); --color-focus: oklch(52% 0.1 186);
-  --color-accent-deep: oklch(43% 0.09 190); --color-accent-edge: oklch(38% 0.08 192);
-  --color-glyph-1: oklch(90% 0.02 190); --color-glyph-2: oklch(82% 0.04 188); --color-glyph-3: oklch(70% 0.07 187); --color-glyph-4: oklch(60% 0.09 186);
-  --color-graphite-glyph-1: oklch(33% 0.03 210); --color-graphite-glyph-2: oklch(41% 0.05 200); --color-graphite-glyph-3: oklch(55% 0.08 188);
+  /* brand signal: Check&Ship vermilion (an orange-red, hue 34) — the stamp colour; neutrals stay cool slate.
+     White text on --color-accent passes 4.5:1. Danger is a darker crimson (hue 15) so the brand never reads as an error. */
+  --color-accent: oklch(54% 0.185 34); --color-accent-2: oklch(78% 0.12 45); --color-accent-wash: oklch(96% 0.022 40); --color-accent-ink: oklch(98.6% 0.005 250); --color-focus: oklch(54% 0.185 34);
+  --color-accent-deep: oklch(46% 0.16 32); --color-accent-edge: oklch(40% 0.14 30);
+  --color-glyph-1: oklch(91% 0.02 45); --color-glyph-2: oklch(84% 0.05 42); --color-glyph-3: oklch(72% 0.10 38); --color-glyph-4: oklch(62% 0.15 35);
+  --color-graphite-glyph-1: oklch(33% 0.03 30); --color-graphite-glyph-2: oklch(42% 0.07 34); --color-graphite-glyph-3: oklch(56% 0.13 36);
   /* finding severity: text strength first, then the wash it sits on */
-  --color-critical: oklch(52% 0.19 27); --color-critical-wash: oklch(95.5% 0.025 27);
-  --color-high: oklch(55% 0.15 50); --color-high-wash: oklch(95.5% 0.03 60);
+  --color-critical: oklch(44% 0.17 15); --color-critical-wash: oklch(95.5% 0.022 15);
+  --color-high: oklch(56% 0.14 62); --color-high-wash: oklch(96% 0.035 72);
   --color-medium: oklch(52% 0.11 85); --color-medium-wash: oklch(96% 0.04 95);
   --color-low: oklch(50% 0.12 150); --color-low-wash: oklch(95.5% 0.03 150);
   --color-syntax-add: oklch(80% 0.12 160); --color-syntax-del: oklch(75% 0.12 25);
   --color-key-face: oklch(99.4% 0.003 250); --color-key-edge: oklch(80% 0.016 254);
   --font-display: "Familjen Grotesk", system-ui, sans-serif; --font-body: "IBM Plex Sans", system-ui, sans-serif;
   --font-outlier: "JetBrains Mono", ui-monospace, monospace;
+  /* landing only: a pen hand for notes on the ticket and tags */
+  --font-hand: "Caveat", "Segoe Print", cursive;
   --radius-card: 8px; --radius-input: 6px; --radius-pill: 999px;
   --cell-w: 8px; --cell-h: 16px; --cut: 8px; --cut-l: 16px;
   --rule-hair: 1px; --shadow-card: 0 1px 2px oklch(21% 0.028 262 / 0.06);
   --shadow-key: 0 3px 0 0 var(--color-key-edge), 0 6px 8px -4px oklch(21% 0.028 262 / 0.28), inset 0 1px 0 oklch(100% 0 0 / 0.9);
-  --shadow-key-accent: 0 3px 0 0 var(--color-accent-edge), 0 6px 8px -4px oklch(30% 0.08 192 / 0.45), inset 0 1px 0 oklch(100% 0 0 / 0.22);
+  --shadow-key-accent: 0 3px 0 0 var(--color-accent-edge), 0 6px 8px -4px oklch(32% 0.12 30 / 0.45), inset 0 1px 0 oklch(100% 0 0 / 0.22);
   --shadow-key-press: inset 0 1px 2px oklch(21% 0.028 262 / 0.14);
   --tracking-display: -0.028em; --display-weight: 600;
 }
