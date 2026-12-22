@@ -1,4 +1,4 @@
-﻿"""Turn scan results into a report a non-technical founder reads in two minutes.
+"""Turn scan results into a report a non-technical founder reads in two minutes.
 
 Writes report.md, report.html (prints cleanly to PDF) and video-script.md (rendered on request
 by the API; the command-line tool also saves them to app/reports/<name>/).

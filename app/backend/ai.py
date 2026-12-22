@@ -1,4 +1,4 @@
-﻿"""Bring-your-own-key AI: providers, key detection, model listing.
+"""Bring-your-own-key AI: providers, key detection, model listing.
 
 Supported: Anthropic (Claude), OpenAI, Google Gemini, Groq, OpenRouter.
 - detect_provider(key) guesses the provider from the key's prefix. If it cannot, the user picks.

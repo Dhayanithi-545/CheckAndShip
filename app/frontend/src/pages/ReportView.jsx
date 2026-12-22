@@ -1,14 +1,36 @@
 // One report: headline, counts, 3 actions, findings, the fix SQL, and downloads.
 import { useEffect, useState } from "react";
-import { api, apiUrl, go } from "../api.js";
+import { api, apiUrl } from "../lib/api.js";
+import { go } from "../lib/router.js";
 import { Alert, CopyButton, Icon, PageHeader, Severity, Status } from "../components/ui.jsx";
 
 const LEVELS = ["critical", "high", "medium", "low"];
+const AGENTS = { secrets: "Secrets", access_control: "Access control", app_security: "App security",
+  dependencies: "Dependencies", quality: "Code quality" };
+
+function CodeHealth({ q, d }) {
+  if (!q?.code_lines && !d?.packages) return null;
+  return (
+    <section className="card">
+      <h2 className="card-title">Code health</h2>
+      <div className="metric-row">
+        <div className="metric"><span className="metric-num">{(q.code_lines || 0).toLocaleString()}</span><span className="metric-label">lines of code</span></div>
+        <div className="metric"><span className="metric-num">{q.duplication_percent ?? 0}%</span><span className="metric-label">copy-pasted</span></div>
+        <div className="metric"><span className="metric-num">{q.avg_complexity ?? 0}</span><span className="metric-label">average decisions per function</span></div>
+        <div className="metric"><span className="metric-num">{q.test_files ?? 0}</span><span className="metric-label">test files</span></div>
+        <div className="metric"><span className="metric-num">{q.coverage ? `${q.coverage.percent}%` : "–"}</span><span className="metric-label">{q.coverage ? "test coverage" : "no coverage report"}</span></div>
+        <div className="metric"><span className="metric-num">{d?.vulnerable ?? 0}<span className="muted small"> / {d?.packages ?? 0}</span></span><span className="metric-label">packages with known issues</span></div>
+      </div>
+      {d?.error && <p className="muted small">{d.error}</p>}
+    </section>
+  );
+}
 
 export default function ReportView({ id }) {
   const [doc, setDoc] = useState(null);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("all");
+  const [agent, setAgent] = useState("all");
 
   useEffect(() => {
     api(`/reports/${id}`).then(setDoc).catch((err) => setError(err.message));
@@ -28,13 +50,20 @@ export default function ReportView({ id }) {
   if (!doc) return <div className="page"><div className="card skeleton" /></div>;
 
   const r = doc.result;
-  const findings = r.findings.filter((f) => filter === "all" || f.severity === filter);
+  const findings = r.findings.filter((f) => (filter === "all" || f.severity === filter) &&
+    (agent === "all" || f.agent === agent));
+  const agentsWithFindings = Object.keys(AGENTS).filter((a) => r.findings.some((f) => f.agent === a));
   const file = (name) => apiUrl(`/reports/${id}/${name}`);
 
   return (
     <div className="page">
       <PageHeader title={doc.name}
         subtitle={`Checked ${new Date(doc.created).toLocaleString()} from ${r.intake.app_folder}. Platform: ${r.intake.platform}. Backend: ${r.intake.backend}.`}>
+        {doc.scan_id && (
+          <a className="btn btn-secondary btn-sm" href={`#/app/scans/${doc.scan_id}`}>
+            <Icon name="bolt" size={16} /><span>Agent trace</span>
+          </a>
+        )}
         <a className="btn btn-secondary btn-sm" href={file("report.html")} target="_blank" rel="noreferrer">
           <Icon name="file" size={16} /><span>Open report</span>
         </a>
@@ -59,6 +88,13 @@ export default function ReportView({ id }) {
         {r.ai_note && <p className="ai-note"><Icon name="sparkle" size={14} /> {r.ai_note}</p>}
       </section>
 
+      {r.summary && (
+        <section className="card">
+          <h2 className="card-title">What the Scout found</h2>
+          <p>{r.summary}</p>
+        </section>
+      )}
+
       {r.actions?.length > 0 && (
         <section className="card">
           <h2 className="card-title">Your next steps</h2>
@@ -68,29 +104,71 @@ export default function ReportView({ id }) {
         </section>
       )}
 
+      {r.agents?.length > 0 && (
+        <section className="card">
+          <h2 className="card-title">What each agent did</h2>
+          <div className="agent-strip">
+            {r.agents.filter((a) => a.name !== "intake" && a.name !== "report").map((a) => (
+              <div className="agent-cell" key={a.name}>
+                <strong><span className={`dot dot-${a.status}`} />{a.label}</strong>
+                <span>{a.note}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <CodeHealth q={r.quality || {}} d={r.dependencies} />
+
       <section>
         <div className="section-head">
           <h2>Findings {filter !== "all" && <span className="muted">· {filter}</span>}</h2>
-          {filter !== "all" && <button className="btn btn-ghost btn-sm" onClick={() => setFilter("all")}>Show all</button>}
+          {(filter !== "all" || agent !== "all") &&
+            <button className="btn btn-ghost btn-sm" onClick={() => { setFilter("all"); setAgent("all"); }}>Show all</button>}
         </div>
+        {agentsWithFindings.length > 1 && (
+          <div className="chip-row">
+            <button className={`chip ${agent === "all" ? "active" : ""}`} onClick={() => setAgent("all")}>All agents</button>
+            {agentsWithFindings.map((a) => (
+              <button key={a} className={`chip ${agent === a ? "active" : ""}`} onClick={() => setAgent(a)}>
+                {AGENTS[a]} · {r.findings.filter((f) => f.agent === a).length}
+              </button>
+            ))}
+          </div>
+        )}
         {findings.length === 0 && <div className="card empty"><p className="muted">No findings here.</p></div>}
         {findings.map((f) => (
           <article className={`card finding sev-border-${f.severity}`} key={f.id}>
             <div className="finding-head">
               <Severity level={f.severity} />
-              {r.retested && <Status status={f.status} />}
-              <span className="finding-check">{f.check}</span>
+              {r.retested && f.source !== "ai" && <Status status={f.status} />}
+              {f.source === "ai" && <span className="source-ai">found by AI</span>}
+              {f.confidence && f.confidence !== "high" && <span className="confidence">{f.confidence} confidence</span>}
+              <span className="finding-check">{AGENTS[f.agent] || f.check}</span>
             </div>
             <h3>{f.title}</h3>
             <p>{f.plain || f.why}</p>
+            {f.evidence && <pre className="evidence">{f.evidence}</pre>}
             <dl className="finding-meta">
               {f.proof && <><dt>Proof</dt><dd>{f.proof}</dd></>}
               <dt>Fix</dt><dd>{f.fix}</dd>
               {f.where && <><dt>Where</dt><dd><code>{f.where}</code></dd></>}
+              {f.verifier && <><dt>Checked</dt><dd>{f.verifier}</dd></>}
             </dl>
           </article>
         ))}
       </section>
+
+      {r.dropped?.length > 0 && (
+        <details className="card dropped">
+          <summary>{r.dropped.length} possible problems the agents checked and threw out</summary>
+          <ul>
+            {r.dropped.map((f) => (
+              <li key={f.id + f.dropped_by}><b>{f.title}</b> — {f.reason} <span className="muted">({f.dropped_by})</span></li>
+            ))}
+          </ul>
+        </details>
+      )}
 
       {r.fix_sql && (
         <section className="card">

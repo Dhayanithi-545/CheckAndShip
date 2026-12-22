@@ -1,4 +1,4 @@
-﻿"""Accounts and sessions: sign up, log in, log out, delete account.
+"""Accounts and sessions: sign up, log in, log out, delete account.
 
 Security choices (each one is on purpose):
 - Passwords are stored only as PBKDF2-SHA256 hashes (Python stdlib), never as plain text.

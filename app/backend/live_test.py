@@ -1,4 +1,4 @@
-﻿"""The two-user test: can test user A (or a visitor) read or change test user B's rows?
+"""The two-user test: can test user A (or a visitor) read or change test user B's rows?
 
 This is the ONLY part of the app that sends requests to a database.
 It refuses to run unless a signed scope file allows this exact staging project.
