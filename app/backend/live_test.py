@@ -1,11 +1,10 @@
-"""The two-user test: can test user A (or a visitor) read or change test user B's rows?
+﻿"""The two-user test: can test user A (or a visitor) read or change test user B's rows?
 
 This is the ONLY part of the app that sends requests to a database.
 It refuses to run unless a signed scope file allows this exact staging project.
 There is no flag to skip that check, on purpose.
 """
 import json
-import os
 import time
 import urllib.error
 import urllib.request
@@ -13,7 +12,7 @@ from datetime import date
 from pathlib import Path
 from urllib.parse import quote, urlparse
 
-from audit import finding
+from checks.common import finding
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     """Never follow a redirect: it could send our request to a host that is not in the scope."""
@@ -146,13 +145,13 @@ def verify_ownership(client, expected_token):
         raise PermissionError("Ownership check failed. Run the verification SQL in this project's SQL editor first.")
 
 
-def credentials_from_env():
-    """Command-line use: keys and passwords come from environment variables (.env) only."""
-    names = {"anon_key": "SUPABASE_ANON_KEY", "a_email": "TEST_USER_A_EMAIL", "a_password": "TEST_USER_A_PASSWORD",
-             "b_email": "TEST_USER_B_EMAIL", "b_password": "TEST_USER_B_PASSWORD"}
-    creds = {k: os.environ.get(v, "") for k, v in names.items()}
-    if missing := [names[k] for k, v in creds.items() if not v]:
-        raise RuntimeError(f"Set these environment variables first (see .env.example): {', '.join(missing)}")
+def credentials_from_scope(scope):
+    """Command-line use: the public key and two test users come from the scope file's "credentials".
+    Keep that file outside the repo (it is git-ignored under clients/)."""
+    creds = {k: str((scope.get("credentials") or {}).get(k, "")) for k in
+             ("anon_key", "a_email", "a_password", "b_email", "b_password")}
+    if missing := [k for k, v in creds.items() if not v]:
+        raise RuntimeError(f"Add these to \"credentials\" in the scope file: {', '.join(missing)}")
     return creds
 
 

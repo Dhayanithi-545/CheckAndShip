@@ -12,5 +12,12 @@
     { "name": "notes", "owner_column": "user_id" },
     { "name": "orders", "owner_column": "user_id" },
     { "name": "profiles", "owner_column": "id" }
-  ]
+  ],
+  "credentials": {
+    "anon_key": "the project's public anon key",
+    "a_email": "test-user-a@example.com",
+    "a_password": "test user A password",
+    "b_email": "test-user-b@example.com",
+    "b_password": "test user B password"
+  }
 }

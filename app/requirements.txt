@@ -1,2 +1,0 @@
-# Requirements moved into app/backend/requirements.txt so backend can run standalone.
--r backend/requirements.txt

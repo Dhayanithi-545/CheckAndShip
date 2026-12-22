@@ -1,18 +1,15 @@
-"""Bring-your-own-key AI: each user gives their own API key; we find out whose key it is.
+﻿"""Bring-your-own-key AI: providers, key detection, model listing.
 
 Supported: Anthropic (Claude), OpenAI, Google Gemini, Groq, OpenRouter.
 - detect_provider(key) guesses the provider from the key's prefix. If it cannot, the user picks.
-- list_models(provider, key) checks the key works AND returns the models it can use.
-- explain(findings, ai) rewrites each finding in plain English with the user's model.
+- list_models(provider, key) checks the key works AND returns the models it can use (AI settings page).
+- explain(findings, ai) rewords findings in plain English (used by the two-user test report only;
+  code scans use the agent team in agents/).
 
-Rules (from safe-security-testing):
-- The AI never decides what is a finding. Our checks do. The AI only rewords.
-- We send only finding titles and explanations, never code, with secrets and emails removed.
-- Keys are used for one request and never saved on the server.
+Keys are used for one request and never saved on the server.
 """
 import hashlib
 import json
-import os
 import re
 import urllib.error
 import urllib.request
@@ -44,11 +41,10 @@ MODEL_ID = re.compile(r"^[A-Za-z0-9][\w.:/@-]{0,119}$")   # stops "../" tricks i
 
 def server_ai():
     """The free fallback: Check&Ship's own Groq key from .env (GROQ_API_KEY). None if not set."""
-    key = os.environ.get("GROQ_API_KEY", "").strip()
-    if not key:
+    from config import settings
+    if not settings.groq_api_key:
         return None
-    return {"provider": "groq", "key": key, "model": os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b"),
-            "shared": True}
+    return {"provider": "groq", "key": settings.groq_api_key, "model": settings.groq_model, "shared": True}
 
 
 def server_ai_status():
