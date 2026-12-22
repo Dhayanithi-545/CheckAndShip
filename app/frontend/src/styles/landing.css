@@ -191,7 +191,23 @@
 .foot-col h3 { font: 500 var(--text-sm) var(--font-body); color: var(--color-muted); margin-bottom: var(--space-2xs); letter-spacing: 0; }
 .foot-col a, .foot-col button { min-height: 32px; display: inline-flex; align-items: center; padding: 0; border: 0; background: none; color: var(--color-ink); font: var(--text-sm) var(--font-body); text-decoration: none; cursor: pointer; }
 .foot-col a:hover, .foot-col button:hover { color: var(--color-accent-deep); text-decoration: underline; text-decoration-color: var(--color-accent); text-underline-offset: 0.25em; }
-.foot-mast { font: 600 clamp(3rem, 13vw, 11rem)/0.82 var(--font-display); letter-spacing: -0.04em; color: var(--color-paper-3); white-space: nowrap; user-select: none; overflow-wrap: break-word; min-width: 0; }
+/* The wordmark mast: centred, sized to the footer's width (container units), letters settle in as you
+   scroll to it, and lift in a small wave under the pointer. CSS only; still for reduced motion. */
+.foot-mast-wrap { container-type: inline-size; }
+.foot-mast { display: flex; justify-content: center; padding-top: var(--space-lg); font: 600 17cqi/0.86 var(--font-display); letter-spacing: -0.04em; color: var(--color-paper-3); white-space: nowrap; user-select: none; cursor: default; }
+.mast-l { display: inline-block; }
+.mast-l > span { display: inline-block; transition: transform 420ms var(--ease-out), color 300ms var(--ease-out); }
+.mast-amp > span { color: var(--color-accent-wash); }
+.foot-mast:hover .mast-l > span { color: var(--color-rule-2); }
+.foot-mast .mast-l:hover > span { color: var(--color-accent); transform: translateY(-14%) rotate(-3deg); }
+.foot-mast .mast-l:hover + .mast-l > span, .foot-mast .mast-l:has(+ .mast-l:hover) > span { color: var(--color-accent-2); transform: translateY(-7%); }
+.foot-mast .mast-l:hover + .mast-l + .mast-l > span, .foot-mast .mast-l:has(+ .mast-l + .mast-l:hover) > span { transform: translateY(-3%); }
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .mast-l { animation: mast-settle linear both; animation-timeline: view(); animation-range: entry 0% entry 100%; }
+  }
+}
+@keyframes mast-settle { from { opacity: 0.15; transform: translateY(calc(35% + var(--i) * 5%)); } to { opacity: 1; transform: none; } }
 .foot-legal { display: flex; justify-content: space-between; gap: var(--space-lg); padding-block: var(--space-lg); border-top: 1px solid var(--color-rule); font-size: var(--text-xs); color: var(--color-muted); }
 .foot-legal p { max-width: 70ch; }
 

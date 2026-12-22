@@ -332,7 +332,15 @@ export default function Landing({ user }) {
             {user ? <a href="#/app/new">Open app</a> : <><a href="#/login">Log in</a><a href="#/signup">Sign up free</a></>}
           </nav>
         </div>
-        <div className="container foot-mast" aria-hidden="true">Check&amp;Ship</div>
+        <div className="container foot-mast-wrap">
+          <div className="foot-mast" role="img" aria-label="Check&Ship">
+            {"Check&Ship".split("").map((ch, i) => (
+              <span className={`mast-l ${ch === "&" ? "mast-amp" : ""}`} key={i} style={{ "--i": i }} aria-hidden="true">
+                <span>{ch}</span>
+              </span>
+            ))}
+          </div>
+        </div>
         <div className="container foot-legal">
           <p>A check covers the tests listed in your report on the day they ran. It is not a guarantee that an app is
             secure. Only check apps you own or have written permission to test.</p>
