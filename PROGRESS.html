@@ -109,12 +109,13 @@
 <script>
   // ===== EDIT THIS SECTION AT THE END OF EVERY PHASE =====
   // status: "done" | "now" | "next" | "later"
-  const LAST_UPDATED = "2026-12-20";
+  const LAST_UPDATED = "2026-12-22";
 
   const WAITING_ON_YOU = [
-    "Review the app build: read app/README.md, run the tests, open the dashboard.",
-    "Merge the 'build-app' branch on GitHub, then tell Claude: merged.",
-    "Phase 1 leftovers: create the free Supabase demo project, record the 3-minute video, set the contact email on the landing page.",
+    "Put a working Groq key in app/backend/.env (the current one is rejected), then run a check with the AI agents.",
+    "Allow this computer's IP in MongoDB Atlas > Network Access (Atlas refuses the connection today).",
+    "Open the new pages in the browser (landing, new check, scan page with the agent trace, report) and say what to change.",
+    "Merge the 'agents-rebuild' branch on GitHub, then tell Claude: merged.",
   ];
 
   const PHASES = [
@@ -130,9 +131,9 @@
       goal: "Find out if founders really want this and will pay.",
       build: "Evidence log of 20 real posts, daily outreach, free checks, $49 founding slots.",
       learn: "How to reach founders with zero network. Gate: 10 opt-ins and 2 paid by day 14." },
-    { n: 3,  status: "done", name: "Agent v0: intake, secret scan, rule review",
-      goal: "The first part of the checker agent.",
-      build: "Permission check, secret scanner, AI review of database rules.",
+    { n: 3,  status: "done", name: "Agent team: intake, scout, 5 specialists, verifier",
+      goal: "The checker as a real multi-agent system (LangGraph), with a live trace of every agent step.",
+      build: "Background scans, logs, secrets / access / app security / dependencies / quality agents, skeptic verifier.",
       learn: "How an agent pipeline is built from small safe steps." },
     { n: 4,  status: "done", name: "Agent v1: two-user test",
       goal: "Prove whether user A can see user B's data, on staging only.",

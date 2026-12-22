@@ -78,3 +78,27 @@ Revisit if: we add a design system file (Hallmark `design.md`).
 Options considered: MongoDB only, JSON file only, both behind one interface
 Chosen: both (db.py). MONGO_URI set = MongoDB, else app/data/db.json.
 Why: works today with nothing installed; MongoDB later by adding one line to .env.
+
+## 2026-12-22: Rebuild as a multi-agent system (replaces "AI only rewords" and "no dependencies")
+Options considered: A) keep rules only, B) agents read code with consent, C) agents only with the user's own key
+Chosen: B (Dhayanithi)
+Why: rules alone said "no findings" on most real repos; AI agents are needed to find logic and access problems.
+Guards: consent per scan, secrets masked, evidence check, skeptic verifier, budget, rules never lost.
+
+## 2026-12-22: Agent engine
+Options considered: A) own small orchestrator, B) FastAPI + own orchestrator, C) LangGraph
+Chosen: C (Dhayanithi). Dependencies added: langgraph, langchain-core, langchain-openai, langchain-anthropic, langfuse.
+Note: Groq, OpenRouter, OpenAI and Gemini all use langchain-openai (OpenAI-compatible APIs) to keep dependencies few.
+
+## 2026-12-22: Agent tracing
+Chosen: our own trace page (data in our database, masked, 14 days) + Langfuse in dev only (Dhayanithi).
+Why: client code must not go to a third service in production.
+
+## 2026-12-22: Browser / network-tab agent
+Chosen: later phase (Dhayanithi). Design in docs/AGENTS.md section 9.
+
+## 2026-12-22: Brand colour
+Chosen: vermilion (orange-red) accent; Critical moved to darker crimson, High to amber; greens for Fixed/Low kept (Dhayanithi).
+
+## 2026-12-22: Dependencies agent has no AI part
+Why: the facts come from OSV.dev; "is the package really imported" is a code search. AI would add cost, not accuracy.
