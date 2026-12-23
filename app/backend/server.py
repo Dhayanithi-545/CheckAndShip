@@ -347,7 +347,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise ApiError(400, "Unknown provider.")
             models = ai.list_models(provider, key)
             p = ai.PROVIDERS[provider]
-            auth.save_ai_key(user["id"], provider, p["name"], models[0] if models else "", key)
+            auth.save_ai_key(user["id"], provider, p["name"], models[0] if models else "", key, p.get("may_train"))
             return self.reply(200, {"provider": provider, "name": p["name"], "may_train": p.get("may_train"),
                                     "models": models, "user": auth.get_user(user["id"])})
         if method == "POST" and path == "/api/ai/model":

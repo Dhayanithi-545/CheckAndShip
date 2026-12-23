@@ -17,15 +17,21 @@ const NAV = [
   { path: "/app/scans", label: "Agent runs", icon: "bolt" },
   { path: "/app/reports", label: "Reports", icon: "file" },
   { path: "/app/live", label: "Two-user test", icon: "users" },
-  { path: "/app/settings", label: "AI settings", icon: "key" },
+  { path: "/app/settings", label: "Settings", icon: "key" },
 ];
+
+// "#/login?oauth_error=..." -> ["/login", URLSearchParams]. Only short, non-secret messages travel this way.
+function splitRoute(route) {
+  const [path, search = ""] = route.split("?");
+  return [path, new URLSearchParams(search)];
+}
 
 function Redirect({ to }) {
   useEffect(() => go(to), [to]);
   return null;
 }
 
-function pageFor(route) {
+function pageFor(route, props) {
   const scanId = route.match(/^\/app\/scans\/([a-f0-9]{32})$/)?.[1];
   const reportId = route.match(/^\/app\/reports\/([a-f0-9]{32})$/)?.[1];
   if (scanId) return <Scan id={scanId} />;
@@ -33,15 +39,27 @@ function pageFor(route) {
   if (route === "/app/scans") return <Reports runs />;
   if (route === "/app/live") return <LiveTest />;
   if (route === "/app/reports") return <Reports />;
-  if (route === "/app/settings") return <Settings />;
-  return <NewCheck />;
+  if (route === "/app/settings") return <Settings {...props} />;
+  return <NewCheck {...props} />;
+}
+
+// Before 2026-12-23 the AI key was kept in this browser. It now lives on the server, encrypted;
+// remove any old copy so no secret stays in browser storage.
+function forgetOldBrowserSecrets() {
+  try {
+    localStorage.removeItem("csh_ai_settings");
+  } catch {
+    /* storage blocked: nothing stored either */
+  }
 }
 
 export default function App() {
-  const route = useRoute();
+  const [fullRoute, query] = splitRoute(useRoute());
+  const route = fullRoute;
   const [user, setUser] = useState(undefined); // undefined = still checking, null = logged out
 
   useEffect(() => {
+    forgetOldBrowserSecrets();
     api("/auth/me").then(setUser).catch(() => setUser(null));
     const onLogout = () => setUser(null);
     window.addEventListener("csh:logout", onLogout);
@@ -53,7 +71,7 @@ export default function App() {
   if (!route.startsWith("/app")) {
     if (route === "/login" || route === "/signup") {
       if (user) return <Redirect to="/app/new" />;
-      return <Auth mode={route.slice(1)} onDone={(u) => { setUser(u); go("/app/new"); }} />;
+      return <Auth mode={route.slice(1)} query={query} onDone={(u) => { setUser(u); go("/app/new"); }} />;
     }
     return <Landing user={user} />;
   }
@@ -90,7 +108,7 @@ export default function App() {
           </button>
         </div>
       </aside>
-      <main className="content">{pageFor(route)}</main>
+      <main className="content">{pageFor(route, { user, onUser: setUser, query })}</main>
     </div>
   );
 }

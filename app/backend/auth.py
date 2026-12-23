@@ -153,7 +153,8 @@ def public(user):
             "has_password": str(user.get("password") or "").startswith(SCHEME + "$"),
             "github_login": user.get("github_login") or "",
             "ai_key": {"provider": user.get("ai_provider"), "model": user.get("ai_model"),
-                       "hint": user.get("ai_hint"), "name": user.get("ai_provider_name")}
+                       "hint": user.get("ai_hint"), "name": user.get("ai_provider_name"),
+                       "may_train": bool(user.get("ai_may_train"))}
             if user.get("ai_key") else None}
 
 
@@ -311,15 +312,15 @@ def disconnect(user_id, provider):
 
 # ---------- saved AI key (encrypted; the browser only ever sees a hint) ----------
 
-def save_ai_key(user_id, provider, provider_name, model, key):
+def save_ai_key(user_id, provider, provider_name, model, key, may_train=False):
     get_store().update("users", {"id": user_id}, {
         "ai_key": secretbox.seal(key, "ai-key"), "ai_provider": provider, "ai_provider_name": provider_name,
-        "ai_model": model, "ai_hint": secretbox.hint(key)})
+        "ai_model": model, "ai_hint": secretbox.hint(key), "ai_may_train": bool(may_train)})
 
 
 def clear_ai_key(user_id):
     get_store().update("users", {"id": user_id}, {"ai_key": None, "ai_provider": None, "ai_provider_name": None,
-                                                  "ai_model": None, "ai_hint": None})
+                                                  "ai_model": None, "ai_hint": None, "ai_may_train": None})
 
 
 def ai_settings(user_id):
