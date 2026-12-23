@@ -8,7 +8,9 @@
 | `app/backend/server.py` | HTTP API, uploads, CORS/CSRF, cookies, serves `frontend/dist` | jobs, agents, auth, report |
 | `app/backend/jobs.py` | Background scans, step progress, restart recovery | db |
 | `app/backend/db.py` | MongoDB or JSON store; users, sessions, scans, traces, reports | config |
-| `app/backend/auth.py` | Sign up, log in, sessions, delete account | db |
+| `app/backend/auth.py` | Sign up, log in (password proof), sessions, Google/GitHub account rules, saved AI key, delete account | db, secretbox |
+| `app/backend/oauth.py` | Continue with Google/GitHub (code flow + state + PKCE), public GitHub repo list | auth, config |
+| `app/backend/secretbox.py` | AES-GCM encryption for saved AI keys and GitHub tokens | auth (SECRET_KEY) |
 | `app/backend/report.py` | Report text: markdown, html, video script | checks.common |
 | `app/backend/live_test.py` | Two-user test on staging Supabase | checks.common |
 | `app/backend/ai.py` | AI providers, key detection, model list, two-user-test wording | config |
@@ -21,8 +23,10 @@
 | `app/backend/agents/trace.py` | Trace recorder (LangChain callbacks) + Langfuse | db |
 | `app/backend/agents/state.py` | Shared state + answer shapes (Pydantic) | — |
 | `app/backend/checks/*.py` | Rule checks: intake, secrets, db_rules, code_rules, dependencies, quality, fixes | common |
-| `app/backend/tests/` | 39 tests: rules, API, agents with a fake model | everything |
+| `app/backend/tests/` | 49 tests: rules, API, agents with a fake model | everything |
 | `app/frontend/src/lib/config.js` | The backend URL (VITE_API_URL) | — |
+| `app/frontend/src/lib/passwordProof.js` | Turns the password into a one-way proof before it is sent | — |
+| `app/frontend/src/pages/Auth.jsx` + `styles/auth.css` | Sign-in drawn as an access check; Google/GitHub buttons | lib/api, passwordProof |
 | `app/frontend/src/pages/Scan.jsx` | Live pipeline + agent trace | lib/api |
 | `app/frontend/src/pages/Landing.jsx` | Public landing page | components/Texture |
 | `app/demo-broken-app/` | Our app with 9 holes on purpose | — |

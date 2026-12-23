@@ -53,6 +53,8 @@ def parse_github_url(url):
     if rest:
         parts = rest.strip("/").split("/")
         ref, sub = parts[0], "/".join(parts[1:]) or None
+        if not re.fullmatch(r"[\w.-]{1,100}", ref) or ".." in ref or (sub and (".." in sub or not re.fullmatch(r"[\w./ -]{1,300}", sub))):
+            raise IntakeError("That GitHub link has an unusual branch or folder name. Use the repo's main link.")
     return owner, repo, ref, sub
 
 

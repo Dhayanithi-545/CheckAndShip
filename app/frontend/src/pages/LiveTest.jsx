@@ -2,7 +2,6 @@
 // Step 1 proves ownership (a one-line SQL function), step 2 runs the test.
 import { useState } from "react";
 import { api } from "../lib/api.js";
-import { aiSettings } from "../lib/aiSettings.js";
 import { go } from "../lib/router.js";
 import { Alert, Button, CopyButton, Field, Icon, PageHeader } from "../components/ui.jsx";
 
@@ -38,13 +37,14 @@ export default function LiveTest() {
     setError("");
     setLoading("run");
     try {
-      const ai = aiSettings.load();
+      // Supabase needs the real test passwords, so they go once in this request (over https).
+      // The server uses them in memory only; this page forgets them as soon as the run ends.
       const doc = await api("/live", {
         method: "POST",
         body: {
           project_url: projectUrl, anon_key: anonKey, user_a: userA, user_b: userB,
           tables: tables.filter((t) => t.name.trim()),
-          confirm_staging: confirm.staging, confirm_owner: confirm.owner, ai: ai?.key ? ai : null,
+          confirm_staging: confirm.staging, confirm_owner: confirm.owner,
         },
       });
       go(`/app/reports/${doc.id}`);
@@ -52,6 +52,8 @@ export default function LiveTest() {
       setError(err.message);
     } finally {
       setLoading("");
+      setUserA((u) => ({ ...u, password: "" }));
+      setUserB((u) => ({ ...u, password: "" }));
     }
   };
 

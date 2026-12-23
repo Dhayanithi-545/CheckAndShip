@@ -47,6 +47,13 @@ DEMO_HOLES = {  # every hole planted in the demo app must always be found (regre
     "bucket:invoices"}
 
 
+def proof(email, password):
+    """The password proof the browser sends (same as frontend/src/lib/passwordProof.js)."""
+    import hashlib
+    salt = ("checkandship-v1:" + email.strip().lower()).encode()
+    return hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 100_000).hex()
+
+
 def demo_zip():
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as z:

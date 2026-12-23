@@ -1,0 +1,103 @@
+/* Sign in / sign up: the access check. Tokens only (tokens.css); shared keys and fields come from app.css.
+   Left: the story and a graphite ledger of access decisions whose last row is the visitor, live.
+   Right: the access request, drawn as a pass with a perforated edge. */
+
+.gate {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--color-paper);
+  /* our ground: the field's 8 x 16 cell as a faint dot grid, fading out toward the bottom */
+  background-image:
+    linear-gradient(to bottom, transparent, var(--color-paper) 85%),
+    radial-gradient(var(--color-rule-2) 1px, transparent 1.4px);
+  background-size: 100% 100%, calc(var(--cell-w) * 3) calc(var(--cell-h) * 1.5);
+}
+
+.gate-top {
+  width: 100%; max-width: var(--container); margin-inline: auto; padding: var(--space-lg) var(--gutter);
+  display: flex; align-items: center; justify-content: space-between;
+}
+.gate-switch { font: 500 var(--text-sm) var(--font-display); color: var(--color-ink-2); }
+
+.gate-body {
+  flex: 1; width: 100%; max-width: var(--container); margin-inline: auto; padding: var(--space-xl) var(--gutter) var(--space-2xl);
+  display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--space-2xl); align-items: center;
+}
+
+/* ---------- the story ---------- */
+.gate-story { display: flex; flex-direction: column; gap: var(--space-lg); min-width: 0; }
+.gate-story h1 { font-size: var(--text-display-s); max-width: 14ch; }
+.gate-story .lead { color: var(--color-ink-2); max-width: 46ch; }
+
+.ledger-card {
+  background: var(--color-graphite); color: var(--color-graphite-ink);
+  border: var(--rule-hair) solid var(--color-graphite-2); border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card); overflow: hidden; font-size: var(--text-sm);
+}
+@supports (corner-shape: bevel) {
+  .ledger-card { border-radius: var(--cut-l) 4px var(--cut-l) 4px; corner-shape: bevel round bevel round; }
+}
+.ledger-line {
+  display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.3fr) minmax(0, 0.6fr); gap: var(--space-md);
+  align-items: baseline; padding: var(--space-sm) var(--space-md); border-top: var(--rule-hair) solid var(--color-graphite-2);
+}
+.ledger-line b { font-family: var(--font-display); font-weight: 500; color: var(--color-graphite-ink); }
+.ledger-line code { font-family: var(--font-outlier); font-size: var(--text-xs); color: var(--color-accent-2); background: none; padding: 0; }
+.ledger-head { border-top: 0; background: var(--color-graphite-2); color: var(--color-graphite-muted); font: 500 var(--text-xs) var(--font-display); }
+.ledger-live { border-top: var(--rule-hair) dashed var(--color-accent-2); background: color-mix(in oklab, var(--color-graphite-2) 60%, transparent); }
+.who-email { font-family: var(--font-outlier); font-size: var(--text-xs); overflow-wrap: anywhere; }
+.verdict { font: 500 var(--text-sm) var(--font-display); text-align: right; }
+.verdict-allowed { color: var(--color-syntax-add); }
+.verdict-denied { color: var(--color-syntax-del); }
+.verdict-waiting { color: var(--color-graphite-muted); }
+.verdict-sealing, .verdict-checking { color: var(--color-accent-2); }
+.verdict-sealing::after, .verdict-checking::after { content: "_"; animation: caret 0.9s steps(1) infinite; }
+@keyframes caret { 50% { opacity: 0; } }
+.is-allowed { animation: settle var(--dur-short) var(--ease-out); }
+@keyframes settle { from { transform: translateY(2px); opacity: 0.6; } to { transform: none; opacity: 1; } }
+
+.gate-facts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-xs); color: var(--color-ink-2); font-size: var(--text-sm); }
+.gate-facts li { display: flex; gap: var(--space-xs); align-items: center; }
+.gate-facts .icon { color: var(--color-accent-deep); }
+
+/* ---------- the pass ---------- */
+.gate-pass {
+  position: relative; background: var(--color-key-face);
+  border: var(--rule-hair) solid var(--color-rule-2); border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card), 0 24px 48px -28px color-mix(in oklab, var(--color-ink) 35%, transparent);
+}
+@supports (corner-shape: bevel) {
+  .gate-pass { border-radius: var(--cut-l) 4px var(--cut-l) 4px; corner-shape: bevel round bevel round; }
+}
+.pass-head {
+  display: flex; justify-content: space-between; align-items: center; padding: var(--space-md) var(--space-lg);
+  font: 500 var(--text-sm) var(--font-display); color: var(--color-ink-2);
+  /* the perforated edge between the stub and the pass */
+  background-image: radial-gradient(circle, var(--color-rule-2) 1.5px, transparent 2px);
+  background-size: 10px 4px; background-repeat: repeat-x; background-position: left bottom;
+}
+.pass-tag { font-family: var(--font-outlier); font-size: var(--text-xs); color: var(--color-accent-deep); }
+.pass-body { padding: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-lg); }
+.pass-providers { display: flex; flex-direction: column; gap: var(--space-sm); }
+.provider-key { width: 100%; justify-content: flex-start; gap: var(--space-sm); }
+.provider-key span { flex: 1; text-align: center; margin-right: var(--space-lg); }
+.pass-or { display: flex; align-items: center; gap: var(--space-sm); color: var(--color-muted); font-size: var(--text-xs); margin-top: var(--space-2xs); }
+.pass-or::before, .pass-or::after { content: ""; flex: 1; height: 1px; background: var(--color-rule); }
+.pass-form { display: flex; flex-direction: column; gap: var(--space-md); }
+.pass-form > .btn { width: 100%; }
+.pass-foot { padding: 0 var(--space-lg) var(--space-lg); text-align: center; color: var(--color-muted); font-size: var(--text-sm); }
+
+@media (max-width: 60rem) {
+  .gate-body { grid-template-columns: minmax(0, 1fr); gap: var(--space-xl); padding-top: var(--space-md); }
+  .gate-pass { order: -1; }
+  .gate-story h1 { font-size: var(--text-3xl); }
+}
+@media (max-width: 30rem) {
+  .ledger-line { grid-template-columns: minmax(0, 1fr) auto; }
+  .ledger-head { display: none; }
+  .ledger-line code { grid-column: 1 / -1; grid-row: 2; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .verdict-sealing::after, .verdict-checking::after, .is-allowed { animation: none; }
+}

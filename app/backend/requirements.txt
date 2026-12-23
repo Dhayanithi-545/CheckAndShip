@@ -8,5 +8,6 @@ langchain-core>=1.9.6,<2         # messages, tools and callbacks used by every a
 langchain-openai>=1.8.11,<2      # Groq, OpenAI, OpenRouter and Gemini (all speak the OpenAI format)
 langchain-anthropic>=1.9.2,<2    # Claude
 anthropic>=2.23.0                # Claude model list in AI settings
-pymongo>=4.20.3                  # MongoDB (when MONGO_URI is set); includes dnspython for mongodb+srv://
+cryptography>=46                 # AES-GCM for saved AI keys and GitHub tokens (secretbox.py)
+pymongo>=4.20.3                 # MongoDB (when MONGO_URI is set); includes dnspython for mongodb+srv://
 langfuse>=5.3.0                  # optional tracing in dev (only used when LANGFUSE_* keys are set)

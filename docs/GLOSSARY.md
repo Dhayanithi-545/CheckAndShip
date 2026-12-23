@@ -43,3 +43,14 @@
 **Rotating log file**: a log that starts a new file when it gets big, so it never fills the disk.
 **CORS**: browser rule for which other websites may call an API and read the answer.
 **SameSite cookie**: tells the browser when to send a cookie with requests from other sites.
+**OAuth**: the standard way to "Continue with Google/GitHub": the provider confirms who you are and sends you back with a one-time code.
+**Authorization code**: the one-time code the provider puts in the return link. Useless without our client secret.
+**State (OAuth)**: a random value we set before sending you to the provider and check when you come back. Stops someone logging you into their account (login-CSRF).
+**PKCE**: an extra one-time secret that proves the same server that started the sign-in is the one finishing it.
+**Client ID / client secret**: our app's username and password at Google or GitHub. The secret stays on the server.
+**Scope**: what an OAuth token is allowed to do. Ours: read profile and email; GitHub: public repos only.
+**Password proof**: what the browser sends instead of the password: a slow one-way hash of it, salted with the email.
+**AES-GCM**: a standard encryption method that also detects tampering. We use it for saved AI keys and GitHub tokens.
+**HKDF**: a standard way to turn one secret (SECRET_KEY) into a separate key for one job.
+**ReDoS**: a search pattern that takes forever on certain text and freezes the server.
+**X-Forwarded-For**: a header proxies add with the visitor's IP. Only the last entry (added by our own proxy) can be trusted.

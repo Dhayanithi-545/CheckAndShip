@@ -14,6 +14,7 @@ These are LangChain tools, so every call shows up in the trace (callbacks fire a
 """
 import fnmatch
 import re
+import time
 from pathlib import Path
 
 from langchain_core.tools import StructuredTool
@@ -73,12 +74,18 @@ def make_tools(root):
         path_glob: optional filter like "src/**" or "*.ts"."""
         if len(pattern) > 200:
             return "Pattern too long."
+        # A repeat inside a repeated group, like (a+)+ or (\w*)*, can take forever on a crafted line (ReDoS);
+        # code we scan may try to steer the model into one. Those patterns are searched as plain text.
+        nested = re.search(r"\([^)]*[+*}][^)]*\)\s*[+*{]", pattern)
         try:
-            regex = re.compile(pattern, re.I)
+            regex = re.compile(re.escape(pattern) if nested else pattern, re.I)
         except re.error:
             regex = re.compile(re.escape(pattern), re.I)
         hits = []
+        deadline = time.monotonic() + 3.0   # a whole search never takes more than ~3 seconds
         for f in files:
+            if time.monotonic() > deadline:
+                return "\n".join(hits + ["... (search stopped after 3 seconds; narrow the pattern or path_glob)"])
             if path_glob and not (fnmatch.fnmatch(f, path_glob) or fnmatch.fnmatch(f.rsplit("/", 1)[-1], path_glob)):
                 continue
             text = read(root / f)

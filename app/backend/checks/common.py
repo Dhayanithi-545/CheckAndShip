@@ -105,13 +105,21 @@ def line_text(text, line_no):
 
 
 SECRET_VALUE = re.compile(
-    r"(?<![A-Za-z0-9_])(sb_secret_|sk_live_|sk_test_|rk_live_|sk-ant-|sk-or-|sk-proj-|sk-|gsk_|gh[pousr]_|github_pat_|"
-    r"AKIA|AIza|xox[baprs]-|SG\.|eyJ)[A-Za-z0-9_.\-]{6,}"
+    r"(?<![A-Za-z0-9_])(sb_secret_|sk_live_|sk_test_|rk_live_|whsec_|sk-ant-|sk-or-|sk-proj-|sk-|gsk_|gh[pousr]_|"
+    r"github_pat_|AKIA|AIza|xox[baprs]-|SG\.|eyJ)[A-Za-z0-9_.\-]{6,}"
     r"|(?<=://)[^/\s:@'\"]+:[^/\s@'\"]+(?=@)")
+# Whole private-key blocks, including the "\n"-escaped form inside service-account JSON files.
+PEM_BLOCK = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)", re.S)
+# A literal value given to a secret-sounding name: password = "...", "api_key": '...', SECRET: abc123...
+SECRET_NAME = r"[\w.-]*(?:secret|passw(?:or)?d|pwd|token|private[_-]?key|api[_-]?key|access[_-]?key|auth[_-]?key)[\w.-]*"
+NAMED_SECRET = re.compile(
+    rf"(?i)(\b{SECRET_NAME}[\"']?\s*[:=]\s*)(?:([\"'`])([^\"'`\s$]{{6,}})\2|([A-Za-z0-9_+/=-]{{8,}})(?=\s*$))", re.M)
 
 
 def mask(text):
     """Hide secret-looking values (keep 4 characters). Used before anything reaches an AI model or a report."""
+    text = PEM_BLOCK.sub("-----BEGIN PRIVATE KEY-----[masked]-----END PRIVATE KEY-----", text)
+    text = NAMED_SECRET.sub(lambda m: f"{m.group(1)}{m.group(2) or ''}[masked]{m.group(2) or ''}", text)
     return SECRET_VALUE.sub(lambda m: m.group(0)[:4] + "…[masked]", text)
 
 

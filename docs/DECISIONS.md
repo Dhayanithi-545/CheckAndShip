@@ -102,3 +102,22 @@ Chosen: vermilion (orange-red) accent; Critical moved to darker crimson, High to
 
 ## 2026-12-22: Dependencies agent has no AI part
 Why: the facts come from OSV.dev; "is the package really imported" is a code search. AI would add cost, not accuracy.
+
+## 2026-12-23: Google and GitHub sign-in
+Options considered: A) a hosted auth service (Auth0, Clerk, Supabase Auth), B) our own OAuth code flow on the server
+Chosen: B (stdlib HTTP + `state` + PKCE, `oauth.py`)
+Why: no new service or bill, the client secret and tokens never reach the browser, and it fits the existing session cookie.
+Revisit if: we need SSO for teams, MFA or many more providers.
+
+## 2026-12-23: Passwords never sent in the clear
+Options considered: A) send the password over HTTPS (normal), B) send a PBKDF2 proof made in the browser, C) SRP/OPAQUE
+Chosen: B. The network tab shows a proof, not the password; the server hashes the proof again.
+Why: Dhayanithi asked that no password appear in the network tab; B does that with WebCrypto and no library. C is stronger but needs heavy crypto code.
+Honest limit: the proof is still the Check&Ship credential, so HTTPS stays required. Accounts made before this change sign in once with Google/GitHub and set a new password.
+Revisit if: we add MFA or move to passkeys (WebAuthn), the better long-term answer.
+
+## 2026-12-23: Users' AI keys stored on the server, encrypted
+Options considered: A) browser localStorage (old), B) memory only (re-paste every visit), C) server, AES-GCM encrypted
+Chosen: C (`secretbox.py`, `cryptography` package; key derived from SECRET_KEY)
+Why: no secret in the browser and none in scan requests; the browser only sees a hint. Same box holds GitHub tokens.
+Revisit if: SECRET_KEY must rotate (then users re-save keys) or we move to a cloud key manager.

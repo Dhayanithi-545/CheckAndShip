@@ -54,6 +54,18 @@ class Settings:
     langfuse_public_key: str
     langfuse_secret_key: str
     langfuse_host: str
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    github_client_id: str = ""
+    github_client_secret: str = ""
+    oauth_redirect_base: str = ""
+
+    @property
+    def redirect_base(self):
+        """The public address the browser uses for /api, where Google/GitHub send people back.
+        Default: the first FRONTEND_URL (the Vite dev proxy forwards /api), else this server."""
+        return (self.oauth_redirect_base or (self.frontend_urls[0] if self.frontend_urls else
+                                             f"http://127.0.0.1:{self.port}")).rstrip("/")
 
     @property
     def is_prod(self):
@@ -75,6 +87,9 @@ class Settings:
             "free AI (Groq)": f"on ({self.groq_model})" if self.groq_api_key else "off (GROQ_API_KEY empty)",
             "LOG_LEVEL": self.log_level,
             "Langfuse tracing": "on" if self.langfuse_on else "off",
+            "Google sign-in": "on" if self.google_client_id and self.google_client_secret else "off (GOOGLE_CLIENT_ID/SECRET empty)",
+            "GitHub sign-in": "on" if self.github_client_id and self.github_client_secret else "off (GITHUB_CLIENT_ID/SECRET empty)",
+            "OAuth callbacks": f"{self.redirect_base}/api/auth/oauth/<google|github>/callback",
         }
 
 
@@ -96,6 +111,11 @@ def load():
         langfuse_public_key=_get("LANGFUSE_PUBLIC_KEY"),
         langfuse_secret_key=_get("LANGFUSE_SECRET_KEY"),
         langfuse_host=_get("LANGFUSE_HOST", "https://cloud.langfuse.com") or "https://cloud.langfuse.com",
+        google_client_id=_get("GOOGLE_CLIENT_ID"),
+        google_client_secret=_get("GOOGLE_CLIENT_SECRET"),
+        github_client_id=_get("GITHUB_CLIENT_ID"),
+        github_client_secret=_get("GITHUB_CLIENT_SECRET"),
+        oauth_redirect_base=_get("OAUTH_REDIRECT_BASE"),
     )
 
 

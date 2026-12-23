@@ -147,9 +147,9 @@ def to_html(result):
     findings, retested = result["findings"], result.get("retested", False)
     ran, not_ran = tested_lines(result)
     cards = "".join(
-        f"<div class='f {f['severity']}'><b>{n}. {e(f['title'])}</b> <span class='tag'>{f['severity']}</span>"
+        f"<div class='f {e(f['severity'])}'><b>{n}. {e(f['title'])}</b> <span class='tag'>{e(f['severity'])}</span>"
         f"<p><b>Why it matters:</b> {e(f.get('plain') or f['why'])}</p><p><b>Proof:</b> {e(proof(f))}</p>"
-        f"<p><b>Fix:</b> {e(f['fix'])}</p><p><b>Re-test:</b> {retest_text(f, retested)}</p></div>"
+        f"<p><b>Fix:</b> {e(f['fix'])}</p><p><b>Re-test:</b> {e(retest_text(f, retested))}</p></div>"
         for n, f in enumerate(findings, 1))
     li = lambda items: "".join(f"<li>{e(x)}</li>" for x in items)
     health = quality_lines(result)
