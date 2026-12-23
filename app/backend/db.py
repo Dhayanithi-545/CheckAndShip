@@ -77,6 +77,9 @@ class MongoStore:
         self.db.reports.create_index([("user_id", ASCENDING), ("created", ASCENDING)])
         self.db.sessions.create_index([("id", ASCENDING)], unique=True)
         self.db.sessions.create_index([("user_id", ASCENDING)])
+        self.db.sessions.create_index([("expires_at", ASCENDING)], expireAfterSeconds=0)   # auto-delete expired sessions
+        self.db.users.create_index([("google_id", ASCENDING)], sparse=True)
+        self.db.users.create_index([("github_id", ASCENDING)], sparse=True)
         self.db.scans.create_index([("id", ASCENDING)], unique=True)
         self.db.scans.create_index([("user_id", ASCENDING), ("created", ASCENDING)])
         self.db.traces.create_index([("scan_id", ASCENDING), ("seq", ASCENDING)])

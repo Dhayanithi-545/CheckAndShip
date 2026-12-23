@@ -31,6 +31,7 @@ import ai
 import auth
 import jobs
 import live_test
+import oauth
 import report
 from agents import graph, trace
 from checks.common import SEVERITIES
@@ -41,7 +42,8 @@ from logs import log
 
 UPLOADS = DATA_DIR / "uploads"
 MAX_JSON = 1024 * 1024
-LIMITS = {"scan": 20, "live": 5, "upload": 30, "auth": 30}   # per user (auth: per IP) per hour
+LIMITS = {"scan": 20, "live": 5, "upload": 30, "auth": 30, "ai_check": 20, "oauth": 30, "repos": 60}
+# per user per hour (auth and oauth: per IP)
 SECURITY_HEADERS = {
     "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; "
                                "font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; "
@@ -62,6 +64,11 @@ class ApiError(Exception):
     def __init__(self, status, message):
         super().__init__(message)
         self.status = status
+
+
+def text(value, limit=256):
+    """A string field from JSON, trimmed and capped. Numbers, lists and nulls become "" (no 500s)."""
+    return value.strip()[:limit] if isinstance(value, str) else ""
 
 
 def rate_limit(who, kind):
@@ -99,10 +106,11 @@ def start_scan(user, body):
         raise ApiError(400, "Upload a zip or give a GitHub link.")
     rate_limit(user["id"], "scan")
     scan = jobs.create_scan(user["id"], src["label"], src["kind"])
-    params = {"source": src, "mode": mode, "name": name, "ai": body.get("ai"),
-              "consent": bool(body.get("consent")), "consent_training": bool(body.get("consent_training"))}
+    own_ai = auth.ai_settings(user["id"])   # the user's saved key, decrypted here; it never came from the browser
+    params = {"source": src, "mode": mode, "name": name, "ai": own_ai,
+              "consent": body.get("consent") is True, "consent_training": body.get("consent_training") is True}
     log("api").info("scan %s queued source=%s mode=%s ai=%s consent=%s", scan["id"][:8], src["label"], mode,
-                    "own key" if (body.get("ai") or {}).get("key") else "free/none", params["consent"])
+                    "own key" if own_ai else "free/none", params["consent"])
     jobs.submit(scan, lambda s: graph.run_scan(s, params))
     return public_scan(scan)
 
@@ -144,18 +152,22 @@ def verify_sql(user, body):
 
 
 def run_live(user, body):
-    url = (body.get("project_url") or "").strip().rstrip("/")
+    url = text(body.get("project_url")).rstrip("/")
     if not SUPABASE_URL.match(url):
         raise ApiError(400, "Only Supabase project URLs (https://<ref>.supabase.co) can be tested.")
-    if not (body.get("confirm_staging") and body.get("confirm_owner")):
+    if not (body.get("confirm_staging") is True and body.get("confirm_owner") is True):
         raise ApiError(400, "Please confirm this is a staging project that you own or may test.")
-    tables = body.get("tables") or []
-    if not 1 <= len(tables) <= 20 or not all(re.fullmatch(r"\w{1,63}", t.get("name", "")) and
-                                             re.fullmatch(r"\w{1,63}", t.get("owner_column", "")) for t in tables):
+    tables = body.get("tables") if isinstance(body.get("tables"), list) else []
+    tables = [t for t in tables if isinstance(t, dict)]
+    if not 1 <= len(tables) <= 20 or not all(re.fullmatch(r"\w{1,63}", text(t.get("name"))) and
+                                             re.fullmatch(r"\w{1,63}", text(t.get("owner_column"))) for t in tables):
         raise ApiError(400, "Add 1 to 20 tables, each with a name and the column that holds the owner's user id.")
-    a, b = body.get("user_a") or {}, body.get("user_b") or {}
-    creds = {"anon_key": body.get("anon_key", ""), "a_email": a.get("email", ""), "a_password": a.get("password", ""),
-             "b_email": b.get("email", ""), "b_password": b.get("password", "")}
+    a = body.get("user_a") if isinstance(body.get("user_a"), dict) else {}
+    b = body.get("user_b") if isinstance(body.get("user_b"), dict) else {}
+    # Supabase needs the real test passwords, so they arrive once in this request. They live only in
+    # memory for this test: never stored, logged, traced or sent back.
+    creds = {"anon_key": text(body.get("anon_key"), 2048), "a_email": text(a.get("email")),
+             "a_password": text(a.get("password")), "b_email": text(b.get("email")), "b_password": text(b.get("password"))}
     if not all(creds.values()):
         raise ApiError(400, "Fill in the public key and both test users.")
     rate_limit(user["id"], "live")
@@ -172,8 +184,8 @@ def run_live(user, body):
     log("api").info("two-user test done host=%s requests=%d findings=%d", host, len(live["requests"]), len(live["findings"]))
     result = {"intake": {"app_folder": url, "platform": "unknown", "backend": "Supabase", "files_scanned": 0},
               "findings": live["findings"], "live": live}
-    note = ai.explain(result["findings"], body.get("ai"))
-    return save_live_report(user, result, body.get("name") or f"Two-user test {host.split('.')[0]}", note)
+    note = ai.explain(result["findings"], auth.ai_settings(user["id"]))
+    return save_live_report(user, result, text(body.get("name"), 60) or f"Two-user test {host.split('.')[0]}", note)
 
 
 def get_report(user, report_id):
@@ -212,7 +224,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         cors = self.cors_headers() if self.path.startswith("/api/") else {}
         for key, value in {**SECURITY_HEADERS, **cors, **(headers or {})}.items():
-            self.send_header(key, value)
+            for one in value if isinstance(value, list) else [value]:   # a list = the same header several times
+                self.send_header(key, one)
         if settings.is_prod:
             self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
         if self.path.startswith("/api/"):
@@ -220,9 +233,10 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def session_cookie(self, token, max_age):
-        """dev (http): SameSite=Lax. prod: Secure always; SameSite=None when the frontend is on another origin."""
-        origin = (self.headers.get("Origin") or "").rstrip("/")
+    def session_cookie(self, token, max_age, origin=None):
+        """dev (http): SameSite=Lax. prod: Secure always; SameSite=None when the frontend is on another origin.
+        `origin` overrides the request's Origin (an OAuth callback is a redirect, so it has none)."""
+        origin = (self.headers.get("Origin") or "").rstrip("/") if origin is None else origin.rstrip("/")
         if settings.is_prod:
             flags = "SameSite=Lax; Secure" if same_site(origin, self.headers.get("Host")) else "SameSite=None; Secure"
         else:
@@ -268,23 +282,28 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError(403, "Cross-site requests are not allowed.")
 
     def client_ip(self):
-        # In prod we sit behind the host's proxy (Render, Railway, Fly...): the first X-Forwarded-For is the visitor.
+        # In prod we sit behind the host's proxy (Render, Railway, Fly...). The visitor can write anything at
+        # the START of X-Forwarded-For; only the LAST entry is added by our proxy, so only that one is trusted.
         if settings.is_prod and self.headers.get("X-Forwarded-For"):
-            return self.headers["X-Forwarded-For"].split(",")[0].strip()
+            return self.headers["X-Forwarded-For"].split(",")[-1].strip()
         return self.client_address[0]
 
     def handle_api(self, method, path, query):
         if method in ("POST", "DELETE"):
             self.check_same_origin()
         if method == "GET" and path == "/api/health":
-            return self.reply(200, {"ok": True, "env": settings.app_env})
+            return self.reply(200, {"ok": True})
+        if method == "GET" and path == "/api/auth/providers":
+            return self.reply(200, oauth.enabled())
+        if method == "GET" and (m := re.fullmatch(r"/api/auth/oauth/(google|github)/(start|callback)", path)):
+            return oauth.handle(self, m.group(1), m.group(2), query)
         if method == "POST" and path in ("/api/auth/signup", "/api/auth/login"):
             rate_limit(self.client_ip(), "auth")
             body = self.json_body()
             if path.endswith("signup"):
-                user = auth.signup(body.get("email"), body.get("password"), body.get("accept_terms"))
+                user = auth.signup(body.get("email"), body.get("password_proof"), body.get("accept_terms"))
             else:
-                user = auth.login(body.get("email"), body.get("password"))
+                user = auth.login(body.get("email"), body.get("password_proof"), self.client_ip())
             self.user_id = user["id"]
             return self.reply(200, user, headers=self.session_cookie(auth.make_token(user["id"]), auth.SESSION_SECONDS))
         if method == "POST" and path == "/api/auth/logout":
@@ -294,20 +313,57 @@ class Handler(BaseHTTPRequestHandler):
         user = self.current_user()
         if method == "GET" and path == "/api/auth/me":
             return self.reply(200, user)
+        if method == "POST" and path == "/api/auth/logout-all":
+            auth.end_all_sessions(user["id"])
+            return self.reply(200, {"ok": True}, headers=self.session_cookie("", 0))
+        if method == "POST" and path == "/api/account/password":
+            rate_limit(self.client_ip(), "auth")
+            body = self.json_body()
+            auth.set_password(user["id"], body.get("new_proof"), body.get("current_proof"))
+            auth.end_all_sessions(user["id"])                      # other devices must log in with the new password
+            return self.reply(200, auth.get_user(user["id"]),
+                              headers=self.session_cookie(auth.make_token(user["id"]), auth.SESSION_SECONDS))
+        if method == "POST" and path == "/api/account/disconnect":
+            auth.disconnect(user["id"], text(self.json_body().get("provider")))
+            return self.reply(200, auth.get_user(user["id"]))
+        if method == "DELETE" and path == "/api/account":
+            rate_limit(self.client_ip(), "auth")
+            body = self.json_body()
+            auth.delete_account(user["id"], body.get("password_proof"), body.get("confirm_email"))
+            return self.reply(200, {"ok": True}, headers=self.session_cookie("", 0))
         if method == "GET" and path == "/api/ai/status":
             return self.reply(200, ai.server_ai_status())
-        if method == "DELETE" and path == "/api/account":
-            auth.delete_account(user["id"], self.json_body().get("password"))
-            return self.reply(200, {"ok": True}, headers=self.session_cookie("", 0))
-        if method == "POST" and path == "/api/ai/models":
+        if method == "POST" and path == "/api/ai/key":
+            # The key travels ONCE, here. It is checked with the provider, encrypted, and never sent back.
+            rate_limit(user["id"], "ai_check")
             body = self.json_body()
-            key = (body.get("key") or "").strip()
-            provider = body.get("provider") or ai.detect_provider(key)
+            key = text(body.get("key"), 400)
+            if not key:
+                raise ApiError(400, "Paste your API key first.")
+            provider = text(body.get("provider")) or ai.detect_provider(key)
             if not provider:
                 return self.reply(200, {"provider": None, "providers": {k: v["name"] for k, v in ai.PROVIDERS.items()}})
-            p = ai.PROVIDERS.get(provider) or {}
-            return self.reply(200, {"provider": provider, "name": p.get("name"), "may_train": p.get("may_train"),
-                                    "models": ai.list_models(provider, key)})
+            if provider not in ai.PROVIDERS:
+                raise ApiError(400, "Unknown provider.")
+            models = ai.list_models(provider, key)
+            p = ai.PROVIDERS[provider]
+            auth.save_ai_key(user["id"], provider, p["name"], models[0] if models else "", key)
+            return self.reply(200, {"provider": provider, "name": p["name"], "may_train": p.get("may_train"),
+                                    "models": models, "user": auth.get_user(user["id"])})
+        if method == "POST" and path == "/api/ai/model":
+            saved = auth.ai_settings(user["id"])
+            model = text(self.json_body().get("model"), 120)
+            if not saved:
+                raise ApiError(400, "Save an API key first.")
+            if not ai.MODEL_ID.match(model) or ".." in model:
+                raise ApiError(400, "That model name is not valid.")
+            get_store().update("users", {"id": user["id"]}, {"ai_model": model})
+            return self.reply(200, auth.get_user(user["id"]))
+        if method == "DELETE" and path == "/api/ai/key":
+            auth.clear_ai_key(user["id"])
+            return self.reply(200, auth.get_user(user["id"]))
+        if method == "GET" and path == "/api/github/repos":
+            return self.reply(200, oauth.github_repos(user["id"]))
         if method == "POST" and path == "/api/uploads":
             try:
                 length = self.body_length(MAX_ZIP)
@@ -321,9 +377,12 @@ class Handler(BaseHTTPRequestHandler):
             upload_id = uuid.uuid4().hex
             folder = UPLOADS / user["id"]
             folder.mkdir(parents=True, exist_ok=True)
-            for old in folder.glob("*.zip"):          # uploads that were never scanned are removed after 1 hour
-                if time.time() - old.stat().st_mtime > 3600:
-                    old.unlink(missing_ok=True)
+            for old in UPLOADS.glob("*/*.zip"):       # anyone's uploads never scanned are removed after 1 hour
+                try:
+                    if time.time() - old.stat().st_mtime > 3600:
+                        old.unlink(missing_ok=True)
+                except OSError:
+                    pass
             (folder / f"{upload_id}.zip").write_bytes(self.rfile.read(length))
             log("api").info("upload saved %.1fMB", length / 1e6)
             return self.reply(200, {"upload_id": upload_id})
@@ -386,7 +445,7 @@ class Handler(BaseHTTPRequestHandler):
             self.handle_api(method, url.path, parse_qs(url.query))
         except ApiError as error:
             self.reply(error.status, {"error": str(error)})
-        except (auth.AuthError, ai.AIError, IntakeError, PermissionError) as error:
+        except (auth.AuthError, ai.AIError, IntakeError, PermissionError, oauth.OAuthError) as error:
             self.reply(400, {"error": str(error)})
         except Exception:   # a bug: full details in the log, never leaked to the user
             log("api").error("%s %s crashed:\n%s", method, url.path, traceback.format_exc())

@@ -8,7 +8,7 @@ import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
 
-from helpers import DEMO_HOLES, TMP, demo_zip
+from helpers import DEMO_HOLES, TMP, demo_zip, proof
 
 import server
 
@@ -38,7 +38,8 @@ class ApiEndToEnd(unittest.TestCase):
                 return error.code, json.loads(error.read() or b"null"), ""
 
     def signup(self, email):
-        status, _, cookie = self.call("POST", "/api/auth/signup", {"email": email, "password": "password123",
+        status, _, cookie = self.call("POST", "/api/auth/signup", {"email": email,
+                                                                   "password_proof": proof(email, "password123"),
                                                                    "accept_terms": True})
         self.assertEqual(status, 200)
         return cookie
@@ -104,13 +105,15 @@ class ApiEndToEnd(unittest.TestCase):
         self.assertEqual(ok[0], 400)                                               # allowed origin passes CSRF check
         self.call("POST", "/api/auth/logout", cookie=cookie)
         self.assertEqual(self.call("GET", "/api/auth/me", cookie=cookie)[0], 401)
-        _, _, cookie = self.call("POST", "/api/auth/login", {"email": "dave@test.local", "password": "password123"})
-        self.assertEqual(self.call("DELETE", "/api/account", {"password": "wrong-pass"}, cookie)[0], 400)
-        self.assertEqual(self.call("DELETE", "/api/account", {"password": "password123"}, cookie)[0], 200)
+        dave = "dave@test.local"
+        _, _, cookie = self.call("POST", "/api/auth/login", {"email": dave, "password_proof": proof(dave, "password123")})
+        self.assertEqual(self.call("DELETE", "/api/account", {"password_proof": proof(dave, "wrong-pass")}, cookie)[0], 400)
+        self.assertEqual(self.call("DELETE", "/api/account", {"password_proof": proof(dave, "password123")}, cookie)[0], 200)
         self.assertEqual(self.call("GET", "/api/auth/me", cookie=cookie)[0], 401)
 
     def test_cookie_flags_in_dev(self):
-        status, _, _ = self.call("POST", "/api/auth/signup", {"email": "flag@test.local", "password": "password123",
+        status, _, _ = self.call("POST", "/api/auth/signup", {"email": "flag@test.local",
+                                                              "password_proof": proof("flag@test.local", "password123"),
                                                               "accept_terms": True})
         self.assertIn("SameSite=Lax", self.last_headers["Set-Cookie"])
         self.assertIn("HttpOnly", self.last_headers["Set-Cookie"])
